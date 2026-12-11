@@ -49,3 +49,5 @@ yeniləyin və `vX.Y.Z` tegini push edin. GitHub Actions APK-nı yığıb Releas
 İmza açarı `android/app/release.jks.enc` faylında AES-256 ilə şifrələnib. Onu
 `keystore.yml` iş axını bir dəfəlik yaradır. Şifrə yalnız GitHub Secrets-dədir
 (`KEYSTORE_PASSWORD`), onu təhlükəsiz yerdə saxlayın.
+
+<!-- İmza açarı: keystore.yml -->
