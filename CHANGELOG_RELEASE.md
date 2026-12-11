@@ -1,23 +1,13 @@
-## Tutuquşu 0.3.0 — 3D məktəb 🏫
+## Tutuquşu 0.3.1 — asan quraşdırma
 
-**Qeydiyyat və personaj**
-- ✏️ Qeydiyyat: ad, sinif (Hazırlıq, I–IV) və 4 rəqəmli giriş kodu. Bir telefonda bir neçə uşaq ola bilər, hər birinin öz ulduzları var.
-- 🧍 3D personaj yaratma: dəri rəngi, 6 saç düzümü, saç rəngi, köynək, şalvar, ayaqqabı, aksesuar (eynək, papaq, bant, tac). Personaj fırlanır və əl yelləyir.
+Hansı faylı yükləməli?
+- **`Tutuqusu-0.3.1.apk`** — əksər telefon və planşetlər üçün (kiçik, tez yüklənir). Əvvəlcə bunu yoxlayın.
+- **`Tutuqusu-0.3.1-kohne-planset.apk`** — köhnə və ya ucuz planşetlər üçün. Birinci fayl "paket etibarsızdır" desə, bunu yükləyin.
+- **`Tutuqusu-0.3.1-universal.apk`** — bütün cihazlar üçün (böyük fayl).
 
-**3D məktəb**
-- Personaj həyətdə və dəhlizdə gəzir: joystiklə və ya ekrana toxunaraq. Yeriş animasiyası, dalğalanan Azərbaycan bayrağı, ağaclar, skamyalar.
-- 🦜 Girişdə Tutuquşu maskotu şagirdi adı ilə salamlayır.
-- Qapıya yaxınlaşanda qapı açılır və "Gir" düyməsi çıxır.
+Dəyişikliklər:
+- APK-lar prosessor tipinə görə ayrıca yığılır, ölçü 2–3 dəfə kiçilib.
+- Köhnə cihazlarla uyğunluq üçün əlavə (v1) imza.
+- Tətbiqdaxili yenilənmə cihaza uyğun faylı özü seçir.
 
-**Otaqlar (sinfə uyğun dərslər)**
-- 🦜 Nitq otağı: əvvəlki 4 nitq oyunu
-- 🔤 Azərbaycan dili: hərfi tap, ilk hərf, sözü oxu, hecaları say, düzgün yazılış
-- 🔢 Riyaziyyat: saymaq, rəqəmlər, toplama, çıxma, onluqlar, vurma cədvəli, bölmə
-- 🇬🇧 İngilis dili: rənglər, heyvanlar, yemək, bədən, əşyalar, rəqəmlər (ingilis dili səsi ilə)
-- 🌍 Həyat bilgisi: fəsillər, heyvanlar, sağlam həyat, yol qaydaları, Azərbaycan
-- 💻 İnformatika: ardıcıllıqlar, fərqli olanı tap
-- 🎵 Musiqi: ksilofon və "Melodiyanı təkrarla"
-- 🎨 Təsviri incəsənət: sərbəst rəsm, izlə və çək, rənglər
-- ⚽ Fiziki tərbiyə: səsli sayma ilə hərəkətlər
-
-588 ifadənin hamısı Azərbaycan (və ingilis) dili neyron səsi ilə səslənir.
+Tələb: Android 7.0 və ya daha yeni.

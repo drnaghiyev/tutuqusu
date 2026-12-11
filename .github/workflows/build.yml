@@ -76,9 +76,14 @@ jobs:
           VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: //')
           NAME=${VERSION%%+*}
           CODE=${VERSION##*+}
-          flutter build apk --release --build-name="$NAME" --build-number="$CODE"
+          ARGS="--release --build-name=$NAME --build-number=$CODE"
+          flutter build apk $ARGS
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/Tutuqusu-$NAME.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/Tutuqusu-$NAME-universal.apk"
+          flutter build apk $ARGS --split-per-abi
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "dist/Tutuqusu-$NAME.apk"
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "dist/Tutuqusu-$NAME-kohne-planset.apk"
+          ls -la dist
           echo "APP_VERSION=$NAME" >> "$GITHUB_ENV"
 
       - name: Yeni versiyadırmı?

@@ -47,6 +47,9 @@ android {
                 storeFile = file(keystoreProperties["storeFile"] as String)
                 storePassword = keystoreProperties["storePassword"] as String
             }
+            // Köhnə/qeyri-standart planşetlərlə uyğunluq üçün həm v1, həm v2 imza
+            enableV1Signing = true
+            enableV2Signing = true
         }
     }
 

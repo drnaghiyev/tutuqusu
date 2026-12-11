@@ -57,4 +57,19 @@ void main() {
   test('əlifbada 32 hərf var', () {
     expect(alphabet.length, 32);
   });
+
+  test('cihaza uyğun APK seçimi', () {
+    const assets = {
+      'Tutuqusu-0.3.1.apk': 'arm64',
+      'Tutuqusu-0.3.1-kohne-planset.apk': 'arm32',
+      'Tutuqusu-0.3.1-universal.apk': 'uni',
+    };
+    expect(Updater.pickApk(assets, ['arm64-v8a', 'armeabi-v7a']), 'arm64');
+    expect(Updater.pickApk(assets, ['armeabi-v7a', 'armeabi']), 'arm32');
+    expect(Updater.pickApk(assets, ['x86_64']), 'uni');
+    expect(
+      Updater.pickApk({'Tutuqusu-0.3.0.apk': 'old'}, ['arm64-v8a']),
+      'old',
+    );
+  });
 }
