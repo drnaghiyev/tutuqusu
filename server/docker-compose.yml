@@ -1,0 +1,11 @@
+# Tutuquşu səs serveri. Açarlar .env faylındadır (git-ə düşmür).
+services:
+  voice:
+    build: .
+    container_name: tutuqusu-voice
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:5195:8080"
+    volumes:
+      - ./data:/data
