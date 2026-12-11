@@ -5,37 +5,73 @@ import 'package:ota_update/ota_update.dart';
 
 import '../services/updater.dart';
 
-bool _checkedThisRun = false;
+DateTime? _lastCheck;
+bool _dialogOpen = false;
 
-/// Tətbiq açılanda bir dəfə yeni versiyanı yoxlayır. Varsa, özü yükləyir
-/// və Android-in quraşdırma pəncərəsini açır (Android təhlükəsizlik
-/// qaydasına görə "Yenilə" düyməsini istifadəçi bir dəfə basmalıdır).
-Future<void> autoUpdate(BuildContext context, {bool manual = false}) async {
-  if (!manual && _checkedThisRun) return;
-  _checkedThisRun = true;
-  UpdateInfo? info;
-  try {
-    info = await Updater.check();
-  } catch (_) {
-    if (manual && context.mounted) {
-      _snack(context, 'İnternet bağlantısını yoxlayın.');
-    }
-    return;
+/// Yeni versiyanı yoxlayır. Varsa, özü yükləyir və Android-in quraşdırma
+/// pəncərəsini açır (Android təhlükəsizlik qaydasına görə "Yenilə"
+/// düyməsini istifadəçi bir dəfə basmalıdır). [manual] olanda nəticəni
+/// həmişə aydın göstərir: hansı versiya var, hansı son versiyadır.
+Future<UpdateResult?> autoUpdate(
+  BuildContext context, {
+  bool manual = false,
+}) async {
+  if (_dialogOpen) return null;
+  final now = DateTime.now();
+  if (!manual &&
+      _lastCheck != null &&
+      now.difference(_lastCheck!) < const Duration(minutes: 30)) {
+    return null;
   }
-  if (!context.mounted) return;
-  if (info == null || info.apkUrl == null) {
-    if (manual) _snack(context, 'Ən son versiya quraşdırılıb ✓');
-    return;
+  _lastCheck = now;
+  final result = await Updater.check();
+  if (!context.mounted) return result;
+  final info = result.info;
+  if (result.state == UpdateState.available && info != null) {
+    _dialogOpen = true;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _UpdateDialog(info: info),
+    );
+    _dialogOpen = false;
+    return result;
   }
+  if (!manual) return result;
+  final (title, text) = switch (result.state) {
+    UpdateState.upToDate => (
+      'Ən son versiya ✓',
+      'Sizdəki versiya: ${result.current}\nSon versiya: ${result.latest}',
+    ),
+    UpdateState.noApkForDevice => (
+      'Yeni versiya: ${result.latest}',
+      'Bu cihaz üçün fayl hələ hazır deyil. Bir azdan yenidən yoxlayın.\n'
+          'Sizdəki versiya: ${result.current}',
+    ),
+    _ => (
+      'Yoxlamaq alınmadı',
+      '${result.error ?? 'Naməlum xəta.'}\nSizdəki versiya: ${result.current}',
+    ),
+  };
   await showDialog<void>(
     context: context,
-    barrierDismissible: false,
-    builder: (_) => _UpdateDialog(info: info!),
+    builder: (ctx) => AlertDialog(
+      title: Text(title, textAlign: TextAlign.center),
+      content: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 18, height: 1.4),
+      ),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('Oldu'),
+        ),
+      ],
+    ),
   );
+  return result;
 }
-
-void _snack(BuildContext context, String text) =>
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
 class _UpdateDialog extends StatefulWidget {
   const _UpdateDialog({required this.info});

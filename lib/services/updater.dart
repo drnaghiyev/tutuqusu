@@ -4,7 +4,7 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 
-/// GitHub Releases üzərindən yeni versiyanı yoxlayır.
+/// Yüklənəcək yeni versiya.
 class UpdateInfo {
   UpdateInfo(this.version, this.apkUrl, this.pageUrl, this.notes);
   final String version;
@@ -13,38 +13,142 @@ class UpdateInfo {
   final String notes;
 }
 
+enum UpdateState { available, upToDate, noApkForDevice, error }
+
+/// Yoxlamanın nəticəsi: valideynə nə olduğunu aydın göstərmək üçün.
+class UpdateResult {
+  UpdateResult(
+    this.state, {
+    required this.current,
+    this.latest,
+    this.info,
+    this.error,
+  });
+  final UpdateState state;
+  final String current;
+  final String? latest;
+  final UpdateInfo? info;
+  final String? error;
+}
+
 class Updater {
   static const repo = 'drnaghiyev/tutuqusu';
+  static const _timeout = Duration(seconds: 15);
 
   static Future<String> currentVersion() async {
     final info = await PackageInfo.fromPlatform();
     return info.version;
   }
 
-  /// Yeni versiya varsa qaytarır, yoxdursa null.
-  static Future<UpdateInfo?> check() async {
-    final res = await http
-        .get(
-          Uri.parse('https://api.github.com/repos/$repo/releases/latest'),
-          headers: {'Accept': 'application/vnd.github+json'},
-        )
-        .timeout(const Duration(seconds: 10));
-    if (res.statusCode != 200) return null;
-    final j = jsonDecode(res.body) as Map<String, dynamic>;
-    final tag = (j['tag_name'] as String? ?? '').replaceFirst('v', '');
+  static Future<List<String>> abis() async {
+    try {
+      final info = await DeviceInfoPlugin().androidInfo;
+      return info.supportedAbis;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Yeni versiyanı yoxlayır. Əvvəlcə buraxılışın `latest.json` faylına
+  /// baxır (GitHub API limitinə düşmür), alınmasa GitHub API-yə müraciət edir.
+  static Future<UpdateResult> check() async {
     final current = await currentVersion();
-    if (!isNewer(tag, current)) return null;
-    final assets = <String, String>{
-      for (final a in (j['assets'] as List? ?? const []))
-        ((a as Map)['name'] as String? ?? ''):
-            (a['browser_download_url'] as String? ?? ''),
-    };
-    final apk = pickApk(assets, await _abis());
-    return UpdateInfo(
-      tag,
+    final deviceAbis = await abis();
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+
+    // 1) latest.json
+    try {
+      final res = await http
+          .get(
+            Uri.parse(
+              'https://github.com/$repo/releases/latest/download/latest.json?t=$stamp',
+            ),
+            headers: const {'Cache-Control': 'no-cache'},
+          )
+          .timeout(_timeout);
+      if (res.statusCode == 200) {
+        final j =
+            jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+        final latest = '${j['version'] ?? ''}';
+        if (latest.isNotEmpty) {
+          return _result(
+            current: current,
+            latest: latest,
+            apk: pickFromManifest(j, deviceAbis),
+          );
+        }
+      }
+    } catch (_) {
+      // API ilə yenidən yoxlanılacaq
+    }
+
+    // 2) GitHub API
+    try {
+      final res = await http
+          .get(
+            Uri.parse('https://api.github.com/repos/$repo/releases/latest'),
+            headers: const {
+              'Accept': 'application/vnd.github+json',
+              'User-Agent': 'Tutuqusu-app',
+              'Cache-Control': 'no-cache',
+            },
+          )
+          .timeout(_timeout);
+      if (res.statusCode != 200) {
+        return UpdateResult(
+          UpdateState.error,
+          current: current,
+          error: res.statusCode == 403 || res.statusCode == 429
+              ? 'GitHub bir az sonra yenidən yoxlamağı xahiş edir.'
+              : 'Server cavab vermədi (${res.statusCode}).',
+        );
+      }
+      final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+      final latest = (j['tag_name'] as String? ?? '').replaceFirst('v', '');
+      final assets = <String, String>{
+        for (final a in (j['assets'] as List? ?? const []))
+          ((a as Map)['name'] as String? ?? ''):
+              (a['browser_download_url'] as String? ?? ''),
+      };
+      return _result(
+        current: current,
+        latest: latest,
+        apk: pickApk(assets, deviceAbis),
+        notes: j['body'] as String? ?? '',
+      );
+    } catch (_) {
+      return UpdateResult(
+        UpdateState.error,
+        current: current,
+        error: 'İnternet bağlantısını yoxlayın.',
+      );
+    }
+  }
+
+  static UpdateResult _result({
+    required String current,
+    required String latest,
+    required String? apk,
+    String notes = '',
+  }) {
+    if (!isNewer(latest, current)) {
+      return UpdateResult(
+        UpdateState.upToDate,
+        current: current,
+        latest: latest,
+      );
+    }
+    final info = UpdateInfo(
+      latest,
       apk,
-      j['html_url'] as String? ?? 'https://github.com/$repo/releases',
-      j['body'] as String? ?? '',
+      'https://github.com/$repo/releases/latest',
+      notes,
+    );
+    return UpdateResult(
+      apk == null ? UpdateState.noApkForDevice : UpdateState.available,
+      current: current,
+      latest: latest,
+      info: info,
     );
   }
 
@@ -59,13 +163,17 @@ class Updater {
     return false;
   }
 
-  static Future<List<String>> _abis() async {
-    try {
-      final info = await DeviceInfoPlugin().androidInfo;
-      return info.supportedAbis;
-    } catch (_) {
-      return const [];
+  /// `latest.json` faylından cihaza uyğun APK.
+  static String? pickFromManifest(Map<String, dynamic> j, List<String> abis) {
+    String? s(String k) {
+      final v = j[k];
+      return v is String && v.isNotEmpty ? v : null;
     }
+
+    if (abis.contains('arm64-v8a')) return s('arm64') ?? s('universal');
+    if (abis.contains('armeabi-v7a')) return s('arm') ?? s('universal');
+    if (abis.isEmpty) return s('arm64') ?? s('universal');
+    return s('universal');
   }
 
   /// Cihazın prosessoruna uyğun ən kiçik APK-nı seçir.
@@ -78,13 +186,12 @@ class Updater {
     }
 
     final universal = find((n) => n.contains('universal'));
-    if (abis.contains('arm64-v8a')) {
-      return find((n) => !n.contains('universal') && !n.contains('kohne')) ??
-          universal;
-    }
+    final arm64 = find((n) => !n.contains('universal') && !n.contains('kohne'));
+    if (abis.contains('arm64-v8a')) return arm64 ?? universal;
     if (abis.contains('armeabi-v7a')) {
       return find((n) => n.contains('kohne')) ?? universal;
     }
-    return universal ?? find((_) => true);
+    if (abis.isEmpty) return arm64 ?? universal;
+    return universal;
   }
 }

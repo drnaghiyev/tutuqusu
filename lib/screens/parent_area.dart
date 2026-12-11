@@ -56,6 +56,9 @@ class ParentArea extends StatefulWidget {
 
 class _ParentAreaState extends State<ParentArea> {
   String _version = '';
+  String _device = '';
+  String _updateNote = 'Yeni versiya avtomatik yüklənir';
+  bool _checking = false;
 
   @override
   void initState() {
@@ -63,9 +66,27 @@ class _ParentAreaState extends State<ParentArea> {
     Updater.currentVersion().then(
       (v) => mounted ? setState(() => _version = v) : null,
     );
+    Updater.abis().then((a) {
+      if (!mounted) return;
+      setState(
+        () => _device = a.contains('arm64-v8a')
+            ? '64-bit cihaz'
+            : a.contains('armeabi-v7a')
+            ? '32-bit cihaz'
+            : a.join(', '),
+      );
+    });
   }
 
-  Future<void> _checkUpdate() => autoUpdate(context, manual: true);
+  Future<void> _checkUpdate() async {
+    setState(() => _checking = true);
+    final r = await autoUpdate(context, manual: true);
+    if (!mounted) return;
+    setState(() {
+      _checking = false;
+      if (r?.latest != null) _updateNote = 'Son versiya: ${r!.latest}';
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -223,10 +244,18 @@ class _ParentAreaState extends State<ParentArea> {
             _section('Yenilənmə'),
             ListTile(
               title: Text('Versiya: $_version'),
-              subtitle: const Text('Yeni versiya avtomatik yüklənir'),
+              subtitle: Text(
+                _device.isEmpty ? _updateNote : '$_updateNote · $_device',
+              ),
               trailing: FilledButton(
-                onPressed: _checkUpdate,
-                child: const Text('Yoxla'),
+                onPressed: _checking ? null : _checkUpdate,
+                child: _checking
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Yoxla'),
               ),
             ),
             _section('Məlumat'),

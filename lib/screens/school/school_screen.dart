@@ -7,6 +7,7 @@ import '../../services/progress.dart';
 import '../../services/speech.dart';
 import '../../widgets/common.dart';
 import '../../widgets/game_view.dart';
+import '../../widgets/update_dialog.dart';
 import '../parent_area.dart';
 import 'avatar_creator.dart';
 import 'onboarding.dart';
@@ -22,15 +23,25 @@ class SchoolScreen extends StatefulWidget {
 class _SchoolScreenState extends State<SchoolScreen> {
   late final GameBridge _bridge = GameBridge(onMessage: _onMessage);
   Profile get _p => Profiles.instance.current!;
+  late final AppLifecycleListener _life;
 
   @override
   void initState() {
     super.initState();
     Progress.instance.addListener(_stars);
+    // Tətbiq arxa fondan qayıdanda da yeni versiyanı yoxla
+    _life = AppLifecycleListener(
+      onResume: () {
+        if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
+          autoUpdate(context);
+        }
+      },
+    );
   }
 
   @override
   void dispose() {
+    _life.dispose();
     Progress.instance.removeListener(_stars);
     super.dispose();
   }
@@ -128,6 +139,17 @@ class _SchoolScreenState extends State<SchoolScreen> {
                   MaterialPageRoute(builder: (_) => const WelcomeScreen()),
                   (_) => false,
                 );
+              },
+            ),
+            ListTile(
+              leading: const Text('🔄', style: TextStyle(fontSize: 30)),
+              title: const Text(
+                'Yenilənməni yoxla',
+                style: TextStyle(fontSize: 20),
+              ),
+              onTap: () {
+                Navigator.pop(ctx);
+                autoUpdate(context, manual: true);
               },
             ),
             ListTile(

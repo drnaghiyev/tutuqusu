@@ -1,21 +1,7 @@
-## Tutuquşu 0.4.0 — peşəkar 3D məktəb və avtomatik yenilənmə
+## Tutuquşu 0.4.1 — yenilənmə düyməsi düzəldildi
 
-**Avtomatik yenilənmə**
-- Tətbiq açılanda yeni versiyanı özü tapır, yükləyir və quraşdırma pəncərəsini açır. Faylı əl ilə yükləmək lazım deyil, yalnız "Yenilə" düyməsini basmaq kifayətdir.
-
-**Otaqlara real giriş**
-- Qapılar açıqdır, personaj dəhlizdən keçib sinif otağına daxil olur.
-- Hər otaqda partalar, yazı lövhəsi, salamlaşan müəllim və fənnə uyğun əşyalar var: abak, qlobus, piano, ksilofon, molbertlər, kompüterlər, basketbol halqası, kitab rəfi.
-- Otağa girəndə aşağıda həmin fənnin dərsləri görünür. Birinə toxunan kimi dərs başlayır.
-- 🗺️ Xəritə: istədiyin otağı seç, personaj ora özü gedir.
-
-**Kamera**
-- Kamera personajı arxadan izləyir və divarlar görüntünü bağlamır.
-- Ekranı barmaqla sürüşdürüb kameranı fırlatmaq, iki barmaqla yaxınlaşdırıb uzaqlaşdırmaq olur.
-- Joystik kameranın baxdığı istiqamətə görə işləyir.
-
-**Görüntü**
-- Kölgələr, kərpic, taxta döşəmə, kafel və ot teksturaları, səma, həyətdə gəzən şagirdlər, dalğalanan bayraq.
-
-**Yığım**
-- Yalnız yeni (64-bit) telefon və planşetlər üçün: fayl kiçikdir və tez yüklənir.
+- "Yoxla" düyməsi indi həmişə aydın cavab verir: sizdəki versiya və son versiya göstərilir. Xəta olanda "ən son versiya" yazmır, səbəbini deyir.
+- Yeniləmə yoxlaması GitHub limitinə düşməyən ayrıca fayldan oxunur, daha etibarlıdır.
+- 32-bit Android-li planşetlər üçün ayrıca kiçik fayl yenidən hazırlanır. 0.4.0 yalnız 64-bit idi, buna görə belə planşetlər yeni versiyanı görmürdü.
+- Məktəbdə menyuya "🔄 Yenilənməni yoxla" əlavə olundu. Tətbiq arxa fondan qayıdanda da yeni versiyanı yoxlayır.
+- Valideyn bölməsində cihazın 64-bit və ya 32-bit olduğu göstərilir.

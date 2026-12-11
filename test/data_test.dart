@@ -72,4 +72,17 @@ void main() {
       'old',
     );
   });
+
+  test('latest.json-dan APK seçimi', () {
+    const j = {'version': '0.4.1', 'arm64': 'a64', 'arm': 'a32'};
+    expect(Updater.pickFromManifest(j, ['arm64-v8a', 'armeabi-v7a']), 'a64');
+    expect(Updater.pickFromManifest(j, ['armeabi-v7a', 'armeabi']), 'a32');
+    expect(Updater.pickFromManifest(j, []), 'a64');
+    expect(Updater.pickFromManifest(j, ['x86_64']), isNull);
+    // 32-bit cihaz, yalnız 64-bit fayl: uyğun fayl yoxdur
+    expect(
+      Updater.pickApk({'Tutuqusu-0.4.0.apk': 'x'}, ['armeabi-v7a']),
+      isNull,
+    );
+  });
 }

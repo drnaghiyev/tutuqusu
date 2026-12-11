@@ -76,10 +76,19 @@ jobs:
           VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: //')
           NAME=${VERSION%%+*}
           CODE=${VERSION##*+}
-          # Yalnız yeni (64-bit ARM) telefon və planşetlər üçün: kiçik və sürətli
-          flutter build apk --release --build-name="$NAME" --build-number="$CODE" --target-platform android-arm64
+          # Hər prosessor üçün ayrıca kiçik APK: 64-bit (əsas) və 32-bit Android-li planşetlər
+          flutter build apk --release --build-name="$NAME" --build-number="$CODE" \
+            --split-per-abi --target-platform android-arm,android-arm64
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/Tutuqusu-$NAME.apk"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "dist/Tutuqusu-$NAME.apk"
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "dist/Tutuqusu-$NAME-kohne-planset.apk"
+          # Tətbiqin yeniləmə yoxlaması üçün (GitHub API limitinə düşmür)
+          BASE="https://github.com/${{ github.repository }}/releases/download/v$NAME"
+          cat > dist/latest.json <<JSON
+          {"version": "$NAME", "build": $CODE,
+           "arm64": "$BASE/Tutuqusu-$NAME.apk",
+           "arm": "$BASE/Tutuqusu-$NAME-kohne-planset.apk"}
+          JSON
           ls -la dist
           echo "APP_VERSION=$NAME" >> "$GITHUB_ENV"
 
@@ -96,7 +105,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Tutuqusu-${{ env.APP_VERSION }}
-          path: dist/*.apk
+          path: dist/*
 
       - name: GitHub Release
         if: steps.rel.outputs.release == 'true'
@@ -106,5 +115,7 @@ jobs:
           name: Tutuquşu ${{ env.APP_VERSION }}
           target_commitish: ${{ github.sha }}
           make_latest: true
-          files: dist/*.apk
+          files: |
+            dist/*.apk
+            dist/latest.json
           body_path: CHANGELOG_RELEASE.md
