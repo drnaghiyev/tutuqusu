@@ -3,7 +3,6 @@ name: APK yığımı və buraxılış
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -17,6 +16,8 @@ jobs:
       KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-java@v4
         with:
@@ -47,7 +48,7 @@ jobs:
           } > android/key.properties
 
       - name: Buraxılış imzasız olmasın
-        if: ${{ startsWith(github.ref, 'refs/tags/v') && (env.KEYSTORE_PASSWORD == '' || hashFiles('android/app/release.jks.enc') == '') }}
+        if: ${{ github.ref == 'refs/heads/main' && (env.KEYSTORE_PASSWORD == '' || hashFiles('android/app/release.jks.enc') == '') }}
         run: |
           echo "İmza açarı hazır deyil, buraxılış dayandırıldı." && exit 1
 
@@ -61,14 +62,28 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk "dist/Tutuqusu-$NAME.apk"
           echo "APP_VERSION=$NAME" >> "$GITHUB_ENV"
 
+      - name: Yeni versiyadırmı?
+        id: rel
+        run: |
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ] \
+             && ! git rev-parse -q --verify "refs/tags/v$APP_VERSION" >/dev/null; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/upload-artifact@v4
         with:
           name: Tutuqusu-${{ env.APP_VERSION }}
           path: dist/*.apk
 
       - name: GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: steps.rel.outputs.release == 'true'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ env.APP_VERSION }}
+          name: Tutuquşu ${{ env.APP_VERSION }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
           files: dist/*.apk
           body_path: CHANGELOG_RELEASE.md

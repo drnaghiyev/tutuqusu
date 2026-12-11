@@ -43,11 +43,10 @@ flutter pub get
 flutter run
 ```
 
-Yeni versiya buraxmaq: `pubspec.yaml`-da `version`-u artırın, `CHANGELOG_RELEASE.md`-ni
-yeniləyin və `vX.Y.Z` tegini push edin. GitHub Actions APK-nı yığıb Release yaradır.
+Yeni versiya buraxmaq: `pubspec.yaml`-da `version`-u artırın (məs. `0.2.0+2`),
+`CHANGELOG_RELEASE.md`-ni yeniləyin və `main`-ə push edin. Bu versiya üçün Release
+yoxdursa, GitHub Actions APK-nı imzalayıb avtomatik `vX.Y.Z` Release yaradır.
 
 İmza açarı `android/app/release.jks.enc` faylında AES-256 ilə şifrələnib. Onu
 `keystore.yml` iş axını bir dəfəlik yaradır. Şifrə yalnız GitHub Secrets-dədir
 (`KEYSTORE_PASSWORD`), onu təhlükəsiz yerdə saxlayın.
-
-<!-- İmza açarı: keystore.yml -->
