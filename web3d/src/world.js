@@ -473,23 +473,31 @@ export function buildSchool(floorDefs, schoolName, courtDefs = []) {
   group.add(parrot);
   colliders.push({ minX: -2.8, maxX: -2.0, minZ: 8.2, maxZ: 9.0 });
 
-  // Həyətdə gəzən şagirdlər
+  // Həyətdə gəzən şagirdlər: cüt-cüt gəzir, bir-birinə sual verirlər
   const npcLooks = [
     { hair: 'ponytail', hairColor: '#6D4C41', shirt: '#EC407A', pants: '#5C6BC0', shoes: '#FFFFFF', accessory: 'bow' },
     { hair: 'spiky', hairColor: '#1B1B1B', shirt: '#FFCA28', pants: '#37474F', shoes: '#EF5350', skin: '#E0AC69' },
     { hair: 'curly', hairColor: '#3B2219', shirt: '#66BB6A', pants: '#455A64', shoes: '#42A5F5', skin: '#C68642', accessory: 'cap' },
+    { hair: 'long', hairColor: '#A1887F', shirt: '#29B6F6', pants: '#283593', shoes: '#FFEB3B' },
+    { hair: 'short', hairColor: '#4E342E', shirt: '#FF7043', pants: '#424242', shoes: '#FFFFFF', skin: '#F1C27D' },
+    { hair: 'ponytail', hairColor: '#212121', shirt: '#AB47BC', pants: '#5D4037', shoes: '#26A69A', skin: '#8D5524', accessory: 'bow' },
   ];
+  const npcAreas = [[-38, -20, 18, 44], [16, 28, 12, 28], [-10, 10, 10, 56]];
   const npcs = npcLooks.map((look, k) => {
     const a = buildAvatar(look);
     a.traverse((o) => (o.castShadow = true));
-    a.position.set(-8 + k * 8, 0, 20 - k * 2);
-    // Biri futbol meydançasında, biri basketbolda, biri həyətin ortasında gəzir
-    a.userData.area = [[-38, -20, 18, 44], [16, 28, 12, 28], [-10, 10, 10, 56]][k % 3];
+    const pair = k >> 1;
+    const [x0, x1, z0, z1] = npcAreas[pair];
+    a.position.set((x0 + x1) / 2 + (k & 1) * 1.3, 0, (z0 + z1) / 2);
+    a.userData.area = npcAreas[pair];
+    a.userData.pair = pair;
+    a.userData.lead = (k & 1) === 0;
     a.userData.target = a.position.clone();
     a.userData.wait = 1 + k;
     group.add(a);
     return a;
   });
+  npcs.forEach((n, k) => (n.userData.partner = npcs[k ^ 1]));
 
   const goals = [];
   const hoops = [];

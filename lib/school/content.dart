@@ -515,6 +515,13 @@ List<Phrase> schoolPhrases() => [
   for (final w in enWords.where((w) => w.group == 'colors')) azColorPhrase(w),
   qColor,
   for (final q in lifeQuestions) q.phrase,
+  for (final q in geoQuestions) q.phrase,
+  for (final q in bioQuestions) q.phrase,
+  qFraction,
+  qEquation,
+  npcHi,
+  npcRight,
+  npcWrong,
   qNext,
   qOdd,
   qRepeat,
@@ -525,3 +532,229 @@ List<Phrase> schoolPhrases() => [
   peDone,
   drawPrompt,
 ];
+
+// ---------- V–VII siniflər: Coğrafiya, Biologiya, Riyaziyyat ----------
+const qFraction = Phrase('q_fraction', 'Rənglənmiş hissə hansı kəsrdir?');
+const qEquation = Phrase('q_equation', 'İksin qiyməti neçədir?');
+
+const geoQuestions = [
+  LifeQ(
+    'geo_baki',
+    'Azərbaycanın paytaxtı hansı şəhərdir?',
+    '🇦🇿',
+    ['Bakı', 'Gəncə', 'Şəki', 'Quba'],
+    0,
+    5,
+  ),
+  LifeQ(
+    'geo_xezer',
+    'Azərbaycan hansı dənizin sahilindədir?',
+    '🌊',
+    ['Xəzər dənizi', 'Qara dəniz', 'Aralıq dənizi', 'Qırmızı dəniz'],
+    0,
+    5,
+  ),
+  LifeQ(
+    'geo_avrasiya',
+    'Ən böyük materik hansıdır?',
+    '🌍',
+    ['Avrasiya', 'Afrika', 'Avstraliya', 'Antarktida'],
+    0,
+    5,
+  ),
+  LifeQ(
+    'geo_sakit',
+    'Ən böyük okean hansıdır?',
+    '🌊',
+    ['Sakit okean', 'Atlantik okeanı', 'Hind okeanı', 'Şimal Buzlu okeanı'],
+    0,
+    5,
+  ),
+  LifeQ(
+    'geo_kur',
+    'Azərbaycanın ən uzun çayı hansıdır?',
+    '🏞️',
+    ['Kür', 'Araz', 'Samur', 'Qanıx'],
+    0,
+    5,
+  ),
+  LifeQ(
+    'geo_bazarduzu',
+    'Azərbaycanın ən hündür zirvəsi hansıdır?',
+    '🏔️',
+    ['Bazardüzü', 'Şahdağ', 'Tufandağ', 'Kəpəz'],
+    0,
+    5,
+  ),
+  LifeQ(
+    'geo_serq',
+    'Günəş hansı tərəfdən doğur?',
+    '🌅',
+    ['Şərq', 'Qərb', 'Şimal', 'Cənub'],
+    0,
+    5,
+  ),
+  LifeQ(
+    'geo_kompas',
+    'Kompasın əqrəbi hansı tərəfi göstərir?',
+    '🧭',
+    ['Şimal', 'Cənub', 'Şərq', 'Qərb'],
+    0,
+    5,
+  ),
+  LifeQ(
+    'geo_yer',
+    'Biz hansı planetdə yaşayırıq?',
+    '🪐',
+    ['Yer', 'Mars', 'Venera', 'Yupiter'],
+    0,
+    5,
+  ),
+  LifeQ(
+    'geo_naxcivan',
+    'Naxçıvan Muxtar Respublikasının paytaxtı hansı şəhərdir?',
+    '🏙️',
+    ['Naxçıvan', 'Ordubad', 'Culfa', 'Şərur'],
+    0,
+    6,
+  ),
+  LifeQ(
+    'geo_ekvator',
+    'Ekvator yaxınlığında hava necə olur?',
+    '🌴',
+    ['İsti', 'Çox soyuq', 'Həmişə qarlı', 'Buzlu'],
+    0,
+    6,
+  ),
+  LifeQ(
+    'geo_xerite',
+    'Xəritədə mavi rəng nəyi göstərir?',
+    '🗺️',
+    ['Su', 'Dağ', 'Səhra', 'Meşə'],
+    0,
+    5,
+  ),
+];
+
+const bioQuestions = [
+  LifeQ(
+    'bio_isiq',
+    'Bitkilər qidanı nəyin köməyi ilə hazırlayır?',
+    '🌱',
+    ['Günəş işığı', 'Qaranlıq', 'Qar', 'Külək'],
+    0,
+    5,
+  ),
+  LifeQ(
+    'bio_balina',
+    'Balina hansı qrupa aiddir?',
+    '🐋',
+    ['Məməlilər', 'Balıqlar', 'Quşlar', 'Sürünənlər'],
+    0,
+    5,
+  ),
+  LifeQ(
+    'bio_qurbaga',
+    'Qurbağa hansı qrupa aiddir?',
+    '🐸',
+    ['Suda-quruda yaşayanlar', 'Quşlar', 'Məməlilər', 'Həşəratlar'],
+    0,
+    6,
+  ),
+  LifeQ(
+    'bio_urek',
+    'Qanı bütün bədənə hansı orqan vurur?',
+    '❤️',
+    ['Ürək', 'Mədə', 'Ağciyər', 'Böyrək'],
+    0,
+    5,
+  ),
+  LifeQ(
+    'bio_agciyer',
+    'Nəfəs almağa hansı orqan kömək edir?',
+    '🫁',
+    ['Ağciyər', 'Ürək', 'Qaraciyər', 'Mədə'],
+    0,
+    5,
+  ),
+  LifeQ(
+    'bio_kok',
+    'Bitkinin hansı hissəsi suyu torpaqdan alır?',
+    '🌳',
+    ['Kök', 'Çiçək', 'Yarpaq', 'Meyvə'],
+    0,
+    5,
+  ),
+  LifeQ(
+    'bio_heserat',
+    'Həşəratın neçə ayağı var?',
+    '🐞',
+    ['6', '4', '8', '2'],
+    0,
+    5,
+  ),
+  LifeQ(
+    'bio_horumcek',
+    'Hörümçəyin neçə ayağı var?',
+    '🕷️',
+    ['8', '6', '4', '10'],
+    0,
+    6,
+  ),
+  LifeQ(
+    'bio_pinqvin',
+    'Pinqvin hansı qrupa aiddir?',
+    '🐧',
+    ['Quşlar', 'Balıqlar', 'Məməlilər', 'Sürünənlər'],
+    0,
+    5,
+  ),
+  LifeQ(
+    'bio_ilan',
+    'İlan hansı qrupa aiddir?',
+    '🐍',
+    ['Sürünənlər', 'Məməlilər', 'Quşlar', 'Balıqlar'],
+    0,
+    5,
+  ),
+  LifeQ(
+    'bio_huceyre',
+    'Canlıların ən kiçik quruluş vahidi nədir?',
+    '🔬',
+    ['Hüceyrə', 'Orqan', 'Toxuma', 'Sümük'],
+    0,
+    6,
+  ),
+  LifeQ(
+    'bio_oksigen',
+    'Bitkilər havaya hansı qazı verir?',
+    '🍃',
+    ['Oksigen', 'Karbon qazı', 'Azot', 'Hidrogen'],
+    0,
+    6,
+  ),
+];
+
+// ---------- Həyətdəki və dəhlizdəki uşaqların sualları ----------
+const npcHi = Phrase('npc_hi', 'Salam! Sənə bir sual verim?');
+const npcRight = Phrase('npc_right', 'Düzdür! Afərin sənə!');
+const npcWrong = Phrase('npc_wrong', 'Yox, bir də fikirləş.');
+
+/// 3D-dəki uşaqlar üçün suallar: sinfə uyğun, yazı və ya emoji cavablı.
+List<Map<String, Object>> npcQuestions(int grade) {
+  final pool = [
+    ...lifeQuestions.where((q) => q.minGrade <= grade),
+    if (grade >= 5) ...geoQuestions.where((q) => q.minGrade <= grade),
+    if (grade >= 5) ...bioQuestions.where((q) => q.minGrade <= grade),
+  ];
+  return [
+    for (final q in pool)
+      {
+        'q': q.question,
+        'visual': q.visual ?? '',
+        'options': q.options,
+        'correct': q.correct,
+        'audio': q.phrase.id,
+      },
+  ];
+}

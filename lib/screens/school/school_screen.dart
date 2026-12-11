@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/phrases.dart';
 import '../../school/arena_content.dart';
 import '../../school/lessons.dart';
+import '../../school/content.dart';
 import '../../services/profiles.dart';
 import '../../services/progress.dart';
 import '../../services/settings.dart';
@@ -62,6 +63,7 @@ class _SchoolScreenState extends State<SchoolScreen> {
       'floors': [for (final f in floors) f.toJson(_p.grade)],
       'courts': [for (final c in courts) c.toRoom(_p.grade)],
       'unlockAll': AppSettings.instance.unlockFloors,
+      'npcQuestions': npcQuestions(_p.grade),
     },
   ]);
 
@@ -71,6 +73,8 @@ class _SchoolScreenState extends State<SchoolScreen> {
       Profiles.instance.update(_p);
     }
   }
+
+  static final _phraseById = {for (final p in schoolPhrases()) p.id: p};
 
   Future<void> _onMessage(Map<String, dynamic> m) async {
     switch (m['type']) {
@@ -97,6 +101,19 @@ class _SchoolScreenState extends State<SchoolScreen> {
         Speech.instance.play(m['sport'] == 'futbol' ? spGoal : spBasket);
       case 'floor':
         Speech.instance.play(Phrases.praise(0));
+      case 'say':
+        final ids = (m['ids'] as List?) ?? const [];
+        Speech.instance.playAll([
+          for (final id in ids)
+            if (_phraseById[id] != null) _phraseById[id]!,
+        ]);
+      case 'npc':
+        if (m['correct'] == true) {
+          await Progress.instance.addStar('npc_sual');
+          Speech.instance.play(npcRight);
+        } else {
+          Speech.instance.play(npcWrong);
+        }
     }
   }
 

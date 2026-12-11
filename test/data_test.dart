@@ -46,9 +46,13 @@ void main() {
   });
 
   test('hər sinif üçün hər fənnin dərsi var və testlər düzgün qurulur', () {
-    for (var g = 0; g <= 4; g++) {
+    for (var g = 0; g <= 7; g++) {
       for (final s in subjects) {
         final lessons = s.lessons(g);
+        if (g < 5 && (s.id == 'cografiya' || s.id == 'biologiya')) {
+          expect(lessons, isEmpty);
+          continue;
+        }
         expect(lessons, isNotEmpty, reason: '${s.title} $g');
       }
     }

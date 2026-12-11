@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 /// Hər test generatorunu dəfələrlə işlədib düzgün cavabın variantlarda olduğunu yoxlayır.
 void main() {
   test('bütün test sualları etibarlıdır', () {
-    for (var g = 0; g <= 4; g++) {
+    for (var g = 0; g <= 7; g++) {
       for (final s in subjects) {
         for (final l in s.lessons(g)) {
           final w = l.open();

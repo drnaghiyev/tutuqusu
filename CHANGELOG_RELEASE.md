@@ -1,28 +1,18 @@
-## Tutuquşu 0.6.0 — 3 mərtəbəli məktəb, idman həyəti və danışığı dinləyən oyunlar
+## Tutuquşu 0.7.0 — 7-ci sinfə qədər dərslər və danışan şagirdlər
 
-**Uşaq danışır, tətbiq dinləyir**
-- Söz kartlarında söz səslənəndən sonra tətbiq uşağı özü dinləyir. Düz desə ulduz verir və növbəti sözə keçir, səhv desə hecalarla yenidən göstərir.
-- Yeni danışıq oyunlarında da belədir. Telefon tanıya bilməsə, valideyn "👍 Düz dedi" düyməsi ilə təsdiqləyir.
+**7-ci sinfə qədər**
+- Qeydiyyatda V, VI və VII sinif seçmək olur.
+- Riyaziyyat: vurma 12-yə qədər, bölmə, kəsrlər, tənliklər (x-i tap), 1000-ə qədər toplama və çıxma.
+- Azərbaycan dili: antonimlər testi.
+- Yeni otaqlar: 🗺️ Coğrafiya və 🧬 Biologiya (5-ci sinifdən görünür).
 
-**3 mərtəbə**
-- 1-ci mərtəbə: dərslər (əvvəlki otaqlar).
-- 2-ci mərtəbə, Danışıq mərtəbəsi (5 ⭐ ilə açılır): Söz ovu, Heca qatarı, Səs sehri (R, Ş, S, Z, L, Ç, K, Q səsləri), Əks sözlər, Tapmacalar, Say və de.
-- 3-cü mərtəbə, Məntiq mərtəbəsi (15 ⭐ ilə açılır): Ardıcıllıq, Çatmayan rəqəm, Fərqli olanı tap, Yaddaş kartları, Müqayisə, Tapmaca otağı.
-- Dəhlizin sonunda pilləkən var. Valideyn bölməsində bütün mərtəbələri birdən açmaq olur.
+**Həyətdəki uşaqlar danışır**
+- Həyətdə 3 cüt şagird gəzir. Dayananda bir-birinə sual verir, o biri cavab verir; sual və cavab başlarının üstündə görünür.
+- Uşaq onlara yaxınlaşanda şagird ona dönüb salam verir və sual soruşur. Düz cavab ulduz qazandırır.
 
-**Geniş həyət və idman meydançaları**
-- ⚽ Futbol: sözü düz de, penalti vur, qol olsun.
-- 🏀 Basketbol: məntiq sualına düz cavab ver və ya say, top səbətə düşsün.
-- 🏐 Voleybol: hecaları say və sözü de.
-- 🎾 Tennis: sözün əksini de, topu qaytar.
-- Meydançalarda əsl qapılar, halqalar, torlar və toplar var.
+**Məktəbin içində də şagirdlər gəzir**
+- Hər mərtəbənin dəhlizində şagirdlər gəzişir, yaxınlaşanda onlar da sual verir.
 
-**Personaj**
-- 🏃 Qaç, 🪑 Otur (skamyada və partada), ✋ Götür, 🤾 At, 👋 Salam düymələri.
-- Topu götürüb atmaq, qaçaraq vurmaq olur. Topu qapıya vuranda "Qol!", halqaya atanda "Səbətə düşdü!".
+**Səslər**
+- ElevenLabs açarı GitHub-a əlavə olunduğu üçün yeni səslər ElevenLabs ilə yaradılır (pulsuz limit çatmasa, qalanı əvvəlki səslə qalır).
 
-**Görüntü və sürət**
-- Qapı kənarlarındakı titrəmə düzəldildi.
-- Otaqların üstündəki uzun adlar kiçilir və ya iki sətrə bölünür, tam görünür.
-- ➕/➖ düymələri ilə və iki barmaqla yaxınlaşdırmaq olur.
-- Oyun daha sürətlidir: yalnız olduğun mərtəbə çəkilir, uzaqdakı müəllim və şagirdlər gizlənir, bütün formalar birləşdirilir. Oyun yavaşlayanda "Avto" rejim özü sadə görüntüyə keçir.

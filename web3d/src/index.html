@@ -50,6 +50,15 @@
   #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .35s; z-index: 4; }
   .mapHead { grid-column: 1 / -1; margin: 10px 4px 0; font-size: 20px; font-weight: 800; color: #455A64; }
   .lesson.locked { opacity: .55; }
+  #talk { position: fixed; top: 76px; left: 50%; transform: translateX(-50%); width: min(560px, 92vw); display: none; z-index: 6;
+    background: #FFFDF7; border-radius: 26px; padding: 16px 18px; box-shadow: 0 6px 24px rgba(0,0,0,.28); border: 4px solid #FFCA28; }
+  #talkQ { font-size: 23px; font-weight: 800; color: #37474F; }
+  #talkV { font-size: 54px; text-align: center; margin: 6px 0; }
+  #talkO { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .topt { border: 0; font-size: 26px; font-weight: 800; padding: 14px 8px; border-radius: 18px; background: #E3F2FD; color: #263238; }
+  .topt.ok { background: #66BB6A; color: #fff; }
+  .topt.bad { background: #EF9A9A; opacity: .7; }
+  #talkX { margin-top: 10px; width: 100%; border: 0; background: #ECEFF1; font-size: 18px; padding: 10px; border-radius: 14px; font-weight: 700; }
 </style>
 </head>
 <body>
@@ -73,6 +82,7 @@
   <button id="actWave">👋<small>Salam</small></button>
 </div>
 <div id="panel"></div>
+<div id="talk"><div id="talkQ"></div><div id="talkV"></div><div id="talkO"></div><button id="talkX">Sonra 👋</button></div>
 <div id="fade"></div>
 <div id="map"><div id="mapBox"><h2>🗺️ Hara gedək?</h2><div id="mapList"></div><button id="mapClose">Bağla</button></div></div>
 <script>/*BUNDLE*/</script>

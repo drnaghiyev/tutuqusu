@@ -126,8 +126,82 @@ QuizQuestion _div(int to) {
   final (opts, c) = _numOptions(q, spread: 3, min: 1);
   return QuizQuestion(
     prompt: '${b * q} : $b = ?',
-    audio: [numPhrase(b * q), divided, numPhrase(b), equalsQ],
+    audio: b * q <= 100
+        ? [numPhrase(b * q), divided, numPhrase(b), equalsQ]
+        : const [],
     options: _numOpts(opts),
+    correct: c,
+  );
+}
+
+const _fracShapes = ['🟦', '🟩', '🟧', '🟪'];
+QuizQuestion _fraction() {
+  final d = 2 + _r.nextInt(7); // 2..8
+  final n = 1 + _r.nextInt(d - 1);
+  final e = _pick(_fracShapes);
+  final opts = <String>{'$n/$d'};
+  var guard = 0;
+  while (opts.length < 3 && guard++ < 50) {
+    final dd = max(2, d + _r.nextInt(3) - 1);
+    final nn = 1 + _r.nextInt(dd - 1 == 0 ? 1 : dd - 1);
+    opts.add(_r.nextBool() ? '$nn/$dd' : '${d - n}/$d');
+  }
+  var k = 1;
+  while (opts.length < 3) {
+    opts.add('${k++}/${d + 1}');
+  }
+  final l = opts.toList()..shuffle(_r);
+  return QuizQuestion(
+    prompt: 'Rənglənmiş hissə hansı kəsrdir?',
+    audio: const [qFraction],
+    visual: '${e * n}${'⬜' * (d - n)}',
+    visualSize: d > 6 ? 36 : 48,
+    options: [for (final o in l) QuizOption(text: o)],
+    correct: l.indexOf('$n/$d'),
+  );
+}
+
+QuizQuestion _equation(int grade) {
+  final x = 1 + _r.nextInt(grade >= 7 ? 15 : 10);
+  final String prompt;
+  switch (_r.nextInt(grade >= 6 ? 3 : 2)) {
+    case 0:
+      final a = 1 + _r.nextInt(20);
+      prompt = 'x + $a = ${x + a}';
+    case 1:
+      final a = 1 + _r.nextInt(20);
+      prompt = 'x − $a = ${x - a}';
+    default:
+      final a = 2 + _r.nextInt(8);
+      prompt = '$a · x = ${a * x}';
+  }
+  final (opts, c) = _numOptions(x, spread: 3, min: 0);
+  return QuizQuestion(
+    prompt: '$prompt;  x = ?',
+    audio: const [qEquation],
+    options: _numOpts(opts),
+    correct: c,
+  );
+}
+
+QuizQuestion _bigAdd(int max) {
+  final a = _r.nextInt(max ~/ 2) + 10;
+  final b = _r.nextInt(max - a) + 1;
+  final (opts, c) = _numOptions(a + b, spread: 10);
+  return QuizQuestion(
+    prompt: '$a + $b = ?',
+    options: [for (final n in opts) QuizOption(text: '$n')],
+    correct: c,
+  );
+}
+
+QuizQuestion _bigSub(int max) {
+  final a = 20 + _r.nextInt(max - 20);
+  final b = 1 + _r.nextInt(a);
+  final (opts, c) = _numOptions(a - b, spread: 10);
+  return QuizQuestion(
+    prompt: '$a − $b = ?',
+    options: [for (final n in opts) QuizOption(text: '$n')],
     correct: c,
   );
 }
@@ -324,11 +398,29 @@ QuizQuestion _enNumber(int max) {
   );
 }
 
+QuizQuestion _antonym() {
+  final i = _r.nextInt(opposites.length);
+  final o = opposites[i];
+  final wrong =
+      ([...opposites]
+            ..remove(o)
+            ..shuffle(_r))
+          .take(2);
+  final l = [o.$2, for (final w in wrong) w.$2]..shuffle(_r);
+  return QuizQuestion(
+    prompt: '${o.$1} — əksi nədir?',
+    audio: [oppAsk(i)],
+    options: [for (final t in l) QuizOption(text: t)],
+    correct: l.indexOf(o.$2),
+  );
+}
+
 // ---------- Həyat bilgisi ----------
 final _hasLetters = RegExp(r'[0-9A-Za-zÇçƏəĞğIıİiÖöŞşÜü]');
-QuizQuestion Function(int) _life(int grade) {
-  final pool = lifeQuestions.where((q) => q.minGrade <= grade).toList()
-    ..shuffle(_r);
+QuizQuestion Function(int) _life(int grade, [List<LifeQ>? from]) {
+  var pool = (from ?? lifeQuestions).where((q) => q.minGrade <= grade).toList();
+  if (pool.isEmpty) pool = (from ?? lifeQuestions).toList();
+  pool.shuffle(_r);
   return (i) {
     final q = pool[i % pool.length];
     final idx = [0, 1, 2, 3]..shuffle(_r);
@@ -514,6 +606,8 @@ final subjects = <Subject>[
           (_) => _spelling(),
           color: c,
         ),
+        if (g >= 5)
+          _quiz('🔄', 'Antonimlər', 'az_antonim', (_) => _antonym(), color: c),
       ],
     };
   }),
@@ -557,11 +651,19 @@ final subjects = <Subject>[
         _quiz('➗', 'Bölmə', 'riy_bol', (_) => _div(5)),
         _quiz('➕', 'Toplama (100-ə qədər)', 'riy_top', (_) => _add(100)),
       ],
-      _ => [
+      4 => [
         _quiz('✖️', 'Vurma cədvəli', 'riy_vur', (_) => _mult(2, 10)),
         _quiz('➗', 'Bölmə', 'riy_bol', (_) => _div(10)),
         _quiz('➕', 'Toplama (100-ə qədər)', 'riy_top', (_) => _add(100)),
         _quiz('➖', 'Çıxma (100-ə qədər)', 'riy_cix', (_) => _sub(100)),
+      ],
+      _ => [
+        _quiz('✖️', 'Vurma (2–12)', 'riy_vur', (_) => _mult(2, 12)),
+        _quiz('➗', 'Bölmə', 'riy_bol', (_) => _div(12)),
+        _quiz('🍕', 'Kəsrlər', 'riy_kesr', (_) => _fraction()),
+        _quiz('🧮', 'Tənliklər', 'riy_tenlik', (_) => _equation(g)),
+        _quiz('➕', 'Toplama (1000)', 'riy_top', (_) => _bigAdd(1000)),
+        _quiz('➖', 'Çıxma (1000)', 'riy_cix', (_) => _bigSub(1000)),
       ],
     },
   ),
@@ -625,6 +727,38 @@ final subjects = <Subject>[
         (_) => _odd(),
         color: const Color(0xFFECEFF1),
       ),
+    ],
+  ),
+  Subject(
+    'cografiya',
+    'Coğrafiya',
+    '🗺️',
+    '#26C6DA',
+    (g) => [
+      if (g >= 5)
+        _quiz(
+          '🗺️',
+          'Dünya və Azərbaycan',
+          'geo',
+          _life(g, geoQuestions),
+          color: const Color(0xFFE0F7FA),
+        ),
+    ],
+  ),
+  Subject(
+    'biologiya',
+    'Biologiya',
+    '🧬',
+    '#9CCC65',
+    (g) => [
+      if (g >= 5)
+        _quiz(
+          '🧬',
+          'Canlılar aləmi',
+          'bio',
+          _life(g, bioQuestions),
+          color: const Color(0xFFF1F8E9),
+        ),
     ],
   ),
   Subject(
@@ -725,7 +859,10 @@ class Floor {
     'title': title,
     'emoji': emoji,
     'need': needStars,
-    'rooms': [for (final r in rooms) r.toRoom(grade)],
+    'rooms': [
+      for (final r in rooms)
+        if (r.lessons(grade).isNotEmpty) r.toRoom(grade),
+    ],
   };
 }
 

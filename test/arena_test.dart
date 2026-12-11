@@ -19,7 +19,11 @@ void main() {
     expect(floors.length, 3);
     for (final f in floors) {
       for (final s in f.rooms) {
+        for (var g = 5; g <= 7; g++) {
+          expect(s.lessons(g), isNotEmpty, reason: s.id);
+        }
         for (var g = 0; g <= 4; g++) {
+          if (s.id == 'cografiya' || s.id == 'biologiya') continue;
           expect(s.lessons(g), isNotEmpty, reason: s.id);
         }
       }

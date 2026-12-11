@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { animateAvatar, buildAvatar, resetWave, waveAvatar } from './avatar.js';
-import { skyTexture } from './textures.js';
+import { labelTexture, skyTexture } from './textures.js';
 import { buildSchool, LAYOUT } from './world.js';
 
 // ================= Flutter ilə əlaqə =================
@@ -228,6 +228,7 @@ function enterSchool(data) {
   $('panel').style.display = 'none';
   $('name').textContent = playerName;
   setStars(data.stars || 0);
+  setupNpcs(data);
   buildMap();
   placeCamera(1, true);
 }
@@ -464,31 +465,253 @@ function updateSchool(dt, t) {
   }
   pos.needsUpdate = true;
 
-  // Həyətdəki şagirdlər
-  for (const n of school.npcs) {
-    const u = n.userData;
-    const dx = u.target.x - n.position.x;
-    const dz = u.target.z - n.position.z;
-    const d = Math.hypot(dx, dz);
-    if (d < 0.2) {
-      u.wait -= dt;
-      animateAvatar(n, dt, 0, t);
-      if (u.wait <= 0) {
-        const [x0, x1, z0, z1] = u.area || [-10, 10, 10, 56];
-        u.target.set(x0 + Math.random() * (x1 - x0), 0, z0 + Math.random() * (z1 - z0));
-        u.wait = 2 + Math.random() * 4;
-      }
-    } else {
-      const sp = 1.6 * dt;
-      n.position.x += (dx / d) * sp;
-      n.position.z += (dz / d) * sp;
-      n.rotation.y = Math.atan2(dx, dz);
-      animateAvatar(n, dt, 0.45, t);
-    }
-  }
+  updateNpcs(dt, t);
 
   placeCamera(dt);
 }
+
+// ================= Danışan şagirdlər =================
+// Həyətdəki cütlər bir-birinə sual verir; yaxınlaşanda sənə də sual verirlər.
+// Məktəbin dəhlizlərində də şagirdlər gəzişir.
+let npcQs = [];
+let allNpcs = [];
+let talk = null; // { npc, q, tries, done }
+let talkCooldown = 0;
+let lastQ = -1;
+const walkerLooks = [
+  { hair: 'buns', hairColor: '#5D4037', shirt: '#26A69A', pants: '#37474F', shoes: '#FFFFFF' },
+  { hair: 'short', hairColor: '#212121', shirt: '#5C6BC0', pants: '#455A64', shoes: '#EF5350', skin: '#E0AC69', accessory: 'glasses' },
+  { hair: 'long', hairColor: '#3E2723', shirt: '#FFA726', pants: '#6D4C41', shoes: '#42A5F5', skin: '#C68642' },
+  { hair: 'spiky', hairColor: '#8D6E63', shirt: '#EF5350', pants: '#263238', shoes: '#FFEB3B' },
+  { hair: 'curly', hairColor: '#1B1B1B', shirt: '#9CCC65', pants: '#3949AB', shoes: '#FFFFFF', skin: '#8D5524' },
+  { hair: 'ponytail', hairColor: '#A1887F', shirt: '#F06292', pants: '#5D4037', shoes: '#26C6DA', accessory: 'bow' },
+];
+const nowS = () => performance.now() / 1000;
+
+function setupNpcs(data) {
+  npcQs = (data.npcQuestions || []).filter((q) => q.options && q.options.length >= 2);
+  closeTalk();
+  talkCooldown = 0;
+  for (const n of school.npcs) n.userData.floor = 0;
+  school.walkers = [];
+  const front = LAYOUT.front - 1.4;
+  const backZ = school.stairZ + 1;
+  school.floors.forEach((f, fi) => {
+    const count = low ? 2 : 3;
+    for (let k = 0; k < count; k++) {
+      const a = buildAvatar(walkerLooks[(fi * 3 + k) % walkerLooks.length]);
+      const z = backZ + ((k + 0.5) / count) * (front - backZ);
+      a.position.set(k % 2 ? 1.6 : -1.6, 0, z);
+      Object.assign(a.userData, { floor: fi, indoor: true, area: [-2.0, 2.0, backZ, front], target: a.position.clone(), wait: 1 + k * 1.5 });
+      f.group.add(a);
+      school.walkers.push(a);
+    }
+  });
+  allNpcs = [...school.npcs, ...school.walkers];
+}
+
+// Başın üstündəki danışıq balonu (cüt üçün bir sprite)
+function chatSprite(u) {
+  if (!u.chat) {
+    u.chat = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false }));
+    u.chat.renderOrder = 10;
+    u.chat.visible = false;
+    scene.add(u.chat);
+  }
+  return u.chat;
+}
+function setChatText(spr, text, bg) {
+  if (spr.userData.text === text) return;
+  spr.userData.text = text;
+  if (spr.material.map) spr.material.map.dispose();
+  spr.material.map = labelTexture(text, { w: 720, h: 150, bg, fg: '#263238', font: 50, radius: 40 });
+  spr.material.needsUpdate = true;
+  spr.scale.set(4.4, (4.4 * 150) / 720, 1);
+}
+const short = (s, n = 34) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+
+function wander(n, dt, t, sp = 1.6) {
+  const u = n.userData;
+  const dx = u.target.x - n.position.x;
+  const dz = u.target.z - n.position.z;
+  const d = Math.hypot(dx, dz);
+  if (d < 0.2) {
+    animateAvatar(n, dt, 0, t);
+    return true;
+  }
+  const s = Math.min(d, sp * dt);
+  n.position.x += (dx / d) * s;
+  n.position.z += (dz / d) * s;
+  n.rotation.y = Math.atan2(dx, dz);
+  animateAvatar(n, dt, 0.45, t);
+  return false;
+}
+function face(n, x, z, dt) {
+  const target = Math.atan2(x - n.position.x, z - n.position.z);
+  let d = target - n.rotation.y;
+  d = Math.atan2(Math.sin(d), Math.cos(d));
+  n.rotation.y += d * Math.min(1, dt * 8);
+}
+function newTarget(u) {
+  const [x0, x1, z0, z1] = u.area;
+  u.target.set(x0 + Math.random() * (x1 - x0), 0, z0 + Math.random() * (z1 - z0));
+}
+
+function updateNpcs(dt, t) {
+  const p = avatar.position;
+  for (const n of allNpcs) {
+    const u = n.userData;
+    if (u.floor !== curFloor) continue;
+    if (talk && talk.npc === n) {
+      face(n, p.x, p.z, dt);
+      if (u.waveUntil && t < u.waveUntil) waveAvatar(n, t);
+      else {
+        resetWave(n);
+        animateAvatar(n, dt, 0, t);
+      }
+      continue;
+    }
+    if (u.waveUntil && t > u.waveUntil) {
+      resetWave(n);
+      u.waveUntil = 0;
+    }
+    if (u.indoor || !u.partner) {
+      // Dəhlizdə tək gəzən şagird
+      if (wander(n, dt, t, 1.2)) {
+        u.wait -= dt;
+        if (u.wait <= 0) {
+          newTarget(u);
+          u.wait = 1.5 + Math.random() * 4;
+        }
+      }
+      continue;
+    }
+    const mate = u.partner;
+    if (!u.lead) {
+      // Yoldaşının yanında dayanır
+      if (wander(n, dt, t) && mate.userData.chatting) face(n, mate.position.x, mate.position.z, dt);
+      continue;
+    }
+    const arrived = wander(n, dt, t);
+    const mateHere = Math.hypot(mate.position.x - mate.userData.target.x, mate.position.z - mate.userData.target.z) < 0.25;
+    if (!arrived || !mateHere) {
+      if (u.chat) u.chat.visible = false;
+      u.chatting = false;
+      continue;
+    }
+    // İkisi də çatıb: söhbət edirlər
+    face(n, mate.position.x, mate.position.z, dt);
+    if (!u.chatting) {
+      u.chatting = true;
+      u.chatStart = t;
+      u.q = npcQs.length ? npcQs[Math.floor(Math.random() * npcQs.length)] : null;
+      u.wait = 7 + Math.random() * 3;
+    }
+    u.wait -= dt;
+    const dist = Math.hypot(n.position.x - p.x, n.position.z - p.z);
+    const spr = chatSprite(u);
+    const phase = Math.floor((t - u.chatStart) / 2.4) % 2; // 0: sual, 1: cavab
+    if (u.q && dist < 14 && !talk) {
+      const speaker = phase ? mate : n;
+      if (phase) setChatText(spr, '💡 ' + short(String(u.q.options[u.q.correct])), '#E8F5E9');
+      else setChatText(spr, '❓ ' + short(u.q.q), '#FFFFFF');
+      spr.position.set(speaker.position.x, speaker.position.y + 2.35, speaker.position.z);
+      spr.visible = true;
+    } else spr.visible = false;
+    if (u.wait <= 0) {
+      u.chatting = false;
+      spr.visible = false;
+      newTarget(u);
+      mate.userData.target.set(u.target.x + 1.3, 0, u.target.z + 0.3);
+      u.wait = 3;
+    }
+  }
+  // Yaxınlaşan uşağa sual
+  if (talk) {
+    const n = talk.npc;
+    if (n.userData.floor !== curFloor || Math.hypot(n.position.x - p.x, n.position.z - p.z) > 4.5) closeTalk();
+    return;
+  }
+  if (!npcQs.length || t < talkCooldown || fading || sitting) return;
+  let best = null;
+  let bd = 2.3;
+  for (const n of allNpcs) {
+    if (n.userData.floor !== curFloor || !n.visible || t < (n.userData.quietUntil || 0)) continue;
+    const d = Math.hypot(n.position.x - p.x, n.position.z - p.z);
+    if (d < bd) {
+      bd = d;
+      best = n;
+    }
+  }
+  if (best) openTalk(best, t);
+}
+
+function openTalk(n, t) {
+  let i = Math.floor(Math.random() * npcQs.length);
+  if (i === lastQ && npcQs.length > 1) i = (i + 1) % npcQs.length;
+  lastQ = i;
+  const q = npcQs[i];
+  talk = { npc: n, q, tries: 0, done: false };
+  n.userData.waveUntil = t + 1.2;
+  for (const m of allNpcs) if (m.userData.chat) m.userData.chat.visible = false;
+  path = [];
+  $('talkQ').textContent = '🙋 ' + q.q;
+  $('talkV').textContent = q.visual || '';
+  $('talkV').style.display = q.visual ? 'block' : 'none';
+  const box = $('talkO');
+  box.innerHTML = '';
+  const order = q.options.map((_, k) => k).sort(() => Math.random() - 0.5);
+  for (const k of order) {
+    const b = document.createElement('button');
+    b.className = 'topt';
+    b.textContent = q.options[k];
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      answerTalk(k, b);
+    });
+    box.appendChild(b);
+  }
+  $('talk').style.display = 'block';
+  send({ type: 'say', ids: ['npc_hi', q.audio] });
+}
+
+function answerTalk(k, btn) {
+  if (!talk || talk.done) return;
+  const q = talk.q;
+  if (k === q.correct) {
+    talk.done = true;
+    btn.classList.add('ok');
+    talk.npc.userData.waveUntil = nowS() + 2;
+    send({ type: 'npc', correct: true });
+    bubble('⭐ Afərin! Düz cavab!');
+    setTimeout(() => closeTalk(12), 1400);
+  } else {
+    btn.classList.add('bad');
+    btn.disabled = true;
+    talk.tries++;
+    send({ type: 'npc', correct: false });
+    if (talk.tries >= 2) {
+      talk.done = true;
+      const right = [...$('talkO').children].find((b) => b.textContent === String(q.options[q.correct]));
+      if (right) right.classList.add('ok');
+      setTimeout(() => closeTalk(10), 2200);
+    }
+  }
+}
+
+function closeTalk(cool = 8) {
+  const el = $('talk');
+  if (el) el.style.display = 'none';
+  if (talk) {
+    talk.npc.userData.quietUntil = nowS() + 45;
+    talkCooldown = nowS() + cool;
+  }
+  talk = null;
+}
+$('talkX').addEventListener('click', (e) => {
+  e.stopPropagation();
+  closeTalk();
+});
 
 // ---------- Hərəkətlər: qaç, otur, götür, at ----------
 const _v = new THREE.Vector3();
@@ -695,6 +918,7 @@ function cullFar() {
     r.teacher.visible = Math.hypot(r.teacher.position.x - p.x, r.teacher.position.z - p.z) < lim;
   }
   for (const n of school.npcs) n.visible = curFloor === 0 && Math.hypot(n.position.x - p.x, n.position.z - p.z) < (low ? 30 : 60);
+  for (const n of school.walkers || []) n.visible = n.userData.floor === curFloor && Math.hypot(n.position.x - p.x, n.position.z - p.z) < lim;
 }
 
 // ---------- Avtomatik yol: hər hansı otağa və ya həyətə ----------
@@ -1028,6 +1252,9 @@ window.game = {
     tap,
     cam,
     calls: () => renderer.info.render.calls,
+    teleport: (x, z) => avatar.position.set(x, curFloor * school.FH, z),
+    talk: () => talk && { q: talk.q.q, npc: allNpcs.indexOf(talk.npc) },
+    npcs: () => allNpcs.map((n) => ({ x: n.position.x, z: n.position.z, f: n.userData.floor, v: n.visible, chat: !!n.userData.chatting })),
   },
 };
 send({ type: 'ready' });

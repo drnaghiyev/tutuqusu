@@ -11,6 +11,9 @@ const gradeNames = {
   2: 'II sinif',
   3: 'III sinif',
   4: 'IV sinif',
+  5: 'V sinif',
+  6: 'VI sinif',
+  7: 'VII sinif',
 };
 
 /// Şagird profili. Bütün məlumat yalnız telefonda saxlanılır.
