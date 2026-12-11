@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/phrases.dart';
 import '../data/words.dart';
 import '../services/progress.dart';
 import '../services/speech.dart';
@@ -72,20 +73,18 @@ class _SoundCardState extends State<_SoundCard> {
 
   Future<void> _ask() async {
     setState(() => _revealed = false);
-    await Speech.instance.say('${_w.word} necə deyir?');
+    await Speech.instance.play(Phrases.howSays(_w));
   }
 
   Future<void> _reveal() async {
     setState(() => _revealed = true);
-    await Speech.instance.say(_w.sound!, id: '${_w.id}_ses');
+    await Speech.instance.playAll([Phrases.sound(_w), Phrases.yourTurn]);
   }
 
   Future<void> _said() async {
     await Progress.instance.addStar('ses_teqlidi', wordId: '${_w.id}_ses');
-    final praise = (praises.toList()..shuffle()).first;
-    Speech.instance.say(praise);
     if (!mounted) return;
-    await celebrate(context, text: praise);
+    await praiseAndCelebrate(context);
     _next();
   }
 

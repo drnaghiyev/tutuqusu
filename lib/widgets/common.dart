@@ -1,7 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'dart:math';
+
+import '../data/phrases.dart';
 import '../services/progress.dart';
 import '../services/settings.dart';
+import '../services/speech.dart';
 
 /// İri, yumşaq rəngli, toxunması asan kart.
 class BigTile extends StatelessWidget {
@@ -192,4 +196,9 @@ Future<void> celebrate(BuildContext context, {String text = 'Əla!'}) async {
   entry.remove();
 }
 
-const praises = ['Əla!', 'Afərin!', 'Çox gözəl!', 'Bəh-bəh!', 'Super!', 'Ura!'];
+/// Təsadüfi tərif: səsləndirir və ulduz göstərir.
+Future<void> praiseAndCelebrate(BuildContext context) async {
+  final i = Random().nextInt(praises.length);
+  Speech.instance.play(Phrases.praise(i));
+  await celebrate(context, text: praises[i]);
+}

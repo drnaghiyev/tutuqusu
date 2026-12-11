@@ -3,11 +3,14 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../data/phrases.dart';
 import '../data/words.dart';
 import '../services/progress.dart';
+import '../services/recordings.dart';
 import '../services/settings.dart';
 import '../services/speech.dart';
 import '../services/updater.dart';
+import 'record_voice.dart';
 
 /// Uşağın təsadüfən valideyn bölməsinə girməməsi üçün sadə sual.
 Future<bool> parentGate(BuildContext context) async {
@@ -174,6 +177,21 @@ class _ParentAreaState extends State<ParentArea> {
                 ],
               ),
             ],
+            _section('Səs'),
+            ListTile(
+              leading: const Text('🎙️', style: TextStyle(fontSize: 32)),
+              title: const Text('Səsimi yaz'),
+              subtitle: Text(
+                'Sözləri öz səsinizlə yazın. Yazılıb: ${Recordings.instance.count}',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                await Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const RecordVoiceScreen()),
+                );
+                if (mounted) setState(() {});
+              },
+            ),
             _section('Ayarlar'),
             SwitchListTile(
               title: const Text('Səs'),
@@ -201,7 +219,8 @@ class _ParentAreaState extends State<ParentArea> {
                 divisions: 5,
                 value: s.speechRate,
                 onChanged: (v) => s.update(speechRate: v),
-                onChangeEnd: (_) => Speech.instance.say('Pişik'),
+                onChangeEnd: (_) =>
+                    Speech.instance.play(Phrases.word(animals.items.first)),
               ),
             ),
             ListTile(
@@ -216,15 +235,6 @@ class _ParentAreaState extends State<ParentArea> {
                 onSelectionChanged: (v) => s.update(choiceCount: v.first),
               ),
             ),
-            if (Speech.instance.language != null &&
-                Speech.instance.language!.startsWith('tr'))
-              const ListTile(
-                leading: Icon(Icons.info_outline),
-                title: Text(
-                  'Telefonda Azərbaycan dili səsi tapılmadı, Türk səsi işlədilir. '
-                  'Peşəkar səs yazıları növbəti yenilənmələrdə əlavə olunacaq.',
-                ),
-              ),
             _section('Yenilənmə'),
             ListTile(
               title: Text('Versiya: $_version'),

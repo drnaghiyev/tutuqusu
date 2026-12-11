@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/phrases.dart';
 import '../data/words.dart';
 import '../services/speech.dart';
 import '../widgets/common.dart';
@@ -28,7 +29,7 @@ class CategoryPicker extends StatelessWidget {
                   label: cat.title,
                   color: Color(cat.colorValue),
                   onTap: () {
-                    Speech.instance.say(cat.title);
+                    Speech.instance.play(Phrases.category(cat));
                     Navigator.of(context)
                         .push(MaterialPageRoute(builder: (_) => onPick(cat)));
                   },

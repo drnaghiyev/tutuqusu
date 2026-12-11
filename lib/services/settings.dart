@@ -11,7 +11,13 @@ class AppSettings extends ChangeNotifier {
   bool soundOn = true;
   bool reduceMotion = false;
   bool showText = true;
-  double speechRate = 0.4;
+  double speechRate = 0.45;
+
+  /// Valideynin öz yazdığı səslər hazır səslərdən üstün tutulsun.
+  bool useParentVoice = true;
+
+  /// Səs fayllarının sürəti, danışıq sürətindən hesablanır (0.7–1.1).
+  double get playbackRate => 0.7 + (speechRate - 0.2) * 0.8;
 
   /// Anlama oyununda neçə şəkil göstərilsin (2–4).
   int choiceCount = 2;
@@ -21,7 +27,8 @@ class AppSettings extends ChangeNotifier {
     soundOn = _p.getBool('soundOn') ?? true;
     reduceMotion = _p.getBool('reduceMotion') ?? false;
     showText = _p.getBool('showText') ?? true;
-    speechRate = _p.getDouble('speechRate') ?? 0.4;
+    speechRate = _p.getDouble('speechRate') ?? 0.45;
+    useParentVoice = _p.getBool('useParentVoice') ?? true;
     choiceCount = _p.getInt('choiceCount') ?? 2;
   }
 
@@ -31,7 +38,12 @@ class AppSettings extends ChangeNotifier {
     bool? showText,
     double? speechRate,
     int? choiceCount,
+    bool? useParentVoice,
   }) async {
+    if (useParentVoice != null) {
+      this.useParentVoice = useParentVoice;
+      await _p.setBool('useParentVoice', useParentVoice);
+    }
     if (soundOn != null) {
       this.soundOn = soundOn;
       await _p.setBool('soundOn', soundOn);

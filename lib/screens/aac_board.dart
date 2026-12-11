@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/phrases.dart';
 import '../data/words.dart';
 import '../services/speech.dart';
 import '../widgets/common.dart';
@@ -24,7 +25,7 @@ class _AacBoardScreenState extends State<AacBoardScreen> {
 
   void _tap(AacItem item) {
     setState(() => _last = item);
-    Speech.instance.say(item.phrase, id: item.id);
+    Speech.instance.play(Phrases.aac(item));
   }
 
   @override

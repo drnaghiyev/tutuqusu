@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../data/phrases.dart';
 import '../data/words.dart';
 import '../services/progress.dart';
 import '../services/settings.dart';
@@ -54,10 +55,7 @@ class _ComprehensionScreenState extends State<ComprehensionScreen> {
     if (speak) _askQuestion();
   }
 
-  Future<void> _askQuestion() => Speech.instance.say(
-    '${_target.word} hardadır?',
-    id: '${_target.id}_harda',
-  );
+  Future<void> _askQuestion() => Speech.instance.play(Phrases.where(_target));
 
   Future<void> _pick(WordItem w) async {
     if (_busy) return;
@@ -66,19 +64,19 @@ class _ComprehensionScreenState extends State<ComprehensionScreen> {
       if (_firstTry) {
         await Progress.instance.addStar('anlama', wordId: '${w.id}_anlama');
       }
-      final praise = (praises.toList()..shuffle()).first;
-      Speech.instance.say('$praise Bu ${w.word.toLowerCase()}!');
       if (!mounted) return;
-      await celebrate(context, text: praise);
+      await praiseAndCelebrate(context);
       if (!mounted) return;
       setState(_newRound);
       _busy = false;
     } else {
       _firstTry = false;
       setState(() => _wrong.add(w.id));
-      await Speech.instance.say(
-        'Bu ${w.word.toLowerCase()}. Yenə bax: ${_target.word.toLowerCase()} hardadır?',
-      );
+      await Speech.instance.playAll([
+        Phrases.word(w),
+        Phrases.lookAgain,
+        Phrases.where(_target),
+      ]);
     }
   }
 

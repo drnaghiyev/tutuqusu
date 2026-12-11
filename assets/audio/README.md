@@ -13,3 +13,7 @@ Fayl adları:
 | AAC cümləsi | `aac_<ad>.mp3` | `aac_su.mp3` → "Su istəyirəm" |
 
 Bütün id-lər `lib/data/words.dart` faylındadır.
+
+Bu qovluqda fayl olmayan ifadələr üçün GitHub Actions yığım zamanı
+`tool/gen_audio.py` ilə Azərbaycan dili neyron səsi (az-AZ-BanuNeural)
+yaradır. Peşəkar yazı əlavə etsəniz, o üstün tutulur.

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/phrases.dart';
 import '../data/words.dart';
 import '../services/progress.dart';
 import '../services/settings.dart';
@@ -39,17 +40,16 @@ class _WordCardsScreenState extends State<WordCardsScreen> {
 
   Future<void> _present() async {
     final w = _items[_index];
-    await Speech.instance.say(w.word, id: w.id);
+    await Speech.instance.play(Phrases.word(w));
   }
 
   Future<void> _slow() async {
     final w = _items[_index];
-    final parts = (w.syllables ?? w.word).split('-');
-    for (final p in parts) {
-      if (!mounted) return;
-      await Speech.instance.say(p);
-      await Future<void>.delayed(const Duration(milliseconds: 250));
-    }
+    await Speech.instance.playAll([
+      Phrases.slow(w),
+      Phrases.word(w),
+      Phrases.yourTurn,
+    ]);
   }
 
   Future<void> _said() async {
@@ -58,10 +58,8 @@ class _WordCardsScreenState extends State<WordCardsScreen> {
       _done.add(_index);
       await Progress.instance.addStar('soz_kartlari', wordId: w.id);
     }
-    final praise = (praises.toList()..shuffle()).first;
-    Speech.instance.say(praise);
     if (!mounted) return;
-    await celebrate(context, text: praise);
+    await praiseAndCelebrate(context);
     _go(1);
   }
 
@@ -82,7 +80,7 @@ class _WordCardsScreenState extends State<WordCardsScreen> {
   }
 
   void _finish() {
-    Speech.instance.say('Sən bütün kartları keçdin! Afərin!');
+    Speech.instance.play(Phrases.finished);
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(

@@ -1,3 +1,4 @@
+import 'package:duzgun_nitq/data/phrases.dart';
 import 'package:duzgun_nitq/data/words.dart';
 import 'package:duzgun_nitq/services/updater.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,5 +28,10 @@ void main() {
     expect(Updater.isNewer('0.1.10', '0.1.9'), isTrue);
     expect(Updater.isNewer('1.0.0', '0.9.9'), isTrue);
     expect(Updater.isNewer('0.1.0', '0.2.0'), isFalse);
+  });
+
+  test('səs ifadələrinin id-ləri təkrarlanmır', () {
+    final ids = Phrases.all().map((p) => p.id).toList();
+    expect(ids.toSet().length, ids.length);
   });
 }

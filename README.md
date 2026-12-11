@@ -28,6 +28,7 @@ bütün məlumat yalnız telefonda saxlanılır.
 ## Plan
 
 - [x] 0.1 — 4 əsas modul, ulduzlar, valideyn bölməsi, avtomatik yenilənmə
+- [x] 0.2 — Azərbaycan dili neyron səsi (az-AZ), valideynin öz səsini yazması
 - [ ] Peşəkar diktor səsləri (`assets/audio/`)
 - [ ] Nəfəs oyunları (mikrofona üfürmək)
 - [ ] Artikulyasiya gimnastikası (kamera ilə güzgü rejimi)

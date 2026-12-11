@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'screens/home.dart';
 import 'services/progress.dart';
+import 'services/recordings.dart';
 import 'services/settings.dart';
 import 'services/speech.dart';
 
@@ -10,6 +11,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await AppSettings.instance.load();
   await Progress.instance.load();
+  await Recordings.instance.init();
   await Speech.instance.init();
   runApp(const TutuqusuApp());
 }
