@@ -1,0 +1,31 @@
+import 'package:duzgun_nitq/data/words.dart';
+import 'package:duzgun_nitq/services/updater.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('söz id-ləri təkrarlanmır', () {
+    final ids = [
+      for (final c in allCategories)
+        for (final w in c.items) w.id,
+    ];
+    expect(ids.toSet().length, ids.length);
+  });
+
+  test('hər kateqoriyada ən azı 4 söz var (anlama oyunu üçün)', () {
+    for (final c in allCategories) {
+      expect(c.items.length, greaterThanOrEqualTo(4), reason: c.title);
+    }
+  });
+
+  test('səs təqlidi siyahısı boş deyil', () {
+    expect(soundItems, isNotEmpty);
+  });
+
+  test('versiya müqayisəsi', () {
+    expect(Updater.isNewer('0.2.0', '0.1.0'), isTrue);
+    expect(Updater.isNewer('0.1.0', '0.1.0'), isFalse);
+    expect(Updater.isNewer('0.1.10', '0.1.9'), isTrue);
+    expect(Updater.isNewer('1.0.0', '0.9.9'), isTrue);
+    expect(Updater.isNewer('0.1.0', '0.2.0'), isFalse);
+  });
+}

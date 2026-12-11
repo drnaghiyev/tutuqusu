@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- tail -->
+  <path d="M400 700 C340 820 300 900 250 960 C330 930 400 860 450 760 Z" fill="#1E88E5"/>
+  <path d="M440 720 C410 840 400 920 380 990 C450 940 490 850 500 760 Z" fill="#E53935"/>
+  <!-- branch -->
+  <rect x="250" y="800" width="560" height="44" rx="22" fill="#8D6E63"/>
+  <!-- body -->
+  <ellipse cx="490" cy="610" rx="175" ry="215" fill="#43A047" transform="rotate(-12 490 610)"/>
+  <ellipse cx="535" cy="650" rx="100" ry="150" fill="#DCEDC8" transform="rotate(-12 535 650)"/>
+  <!-- wing -->
+  <path d="M360 520 C330 640 370 760 470 800 C500 720 480 600 420 520 Z" fill="#2E7D32"/>
+  <path d="M370 700 C380 760 420 790 470 800 C470 760 455 730 430 700 Z" fill="#1E88E5"/>
+  <!-- feet -->
+  <path d="M470 790 l-20 45 M500 795 l0 45 M560 790 l0 48 M590 785 l20 50" stroke="#FFA726" stroke-width="22" stroke-linecap="round"/>
+  <!-- head -->
+  <circle cx="545" cy="370" r="160" fill="#4CAF50"/>
+  <path d="M430 260 C470 200 560 190 620 220 C580 230 520 250 470 300 Z" fill="#E53935"/>
+  <!-- face patch + eye -->
+  <circle cx="600" cy="355" r="62" fill="#FFFFFF"/>
+  <circle cx="610" cy="352" r="32" fill="#263238"/>
+  <circle cx="622" cy="340" r="11" fill="#FFFFFF"/>
+  <circle cx="590" cy="450" r="26" fill="#F48FB1" opacity="0.8"/>
+  <!-- beak (open, "speaking") -->
+  <path d="M655 330 C740 320 790 380 770 450 C750 420 710 405 665 410 Z" fill="#FFB300"/>
+  <path d="M665 420 C700 425 730 440 740 470 C705 480 675 470 660 445 Z" fill="#FB8C00"/>
+  <!-- sound waves -->
+  <path d="M815 360 C850 395 850 445 815 480" fill="none" stroke="#00897B" stroke-width="26" stroke-linecap="round"/>
+  <path d="M870 310 C930 375 930 465 870 530" fill="none" stroke="#00897B" stroke-width="26" stroke-linecap="round" opacity="0.6"/>
+</svg>
