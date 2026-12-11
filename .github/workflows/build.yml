@@ -34,7 +34,7 @@ jobs:
       - run: flutter test
 
       - name: İmza açarını hazırla
-        if: ${{ env.KEYSTORE_PASSWORD != '' }}
+        if: ${{ env.KEYSTORE_PASSWORD != '' && hashFiles('android/app/release.jks.enc') != '' }}
         run: |
           openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
             -in android/app/release.jks.enc -out android/app/release.jks \
@@ -47,9 +47,9 @@ jobs:
           } > android/key.properties
 
       - name: Buraxılış imzasız olmasın
-        if: ${{ startsWith(github.ref, 'refs/tags/v') && env.KEYSTORE_PASSWORD == '' }}
+        if: ${{ startsWith(github.ref, 'refs/tags/v') && (env.KEYSTORE_PASSWORD == '' || hashFiles('android/app/release.jks.enc') == '') }}
         run: |
-          echo "KEYSTORE_PASSWORD secret yoxdur, buraxılış dayandırıldı." && exit 1
+          echo "İmza açarı hazır deyil, buraxılış dayandırıldı." && exit 1
 
       - name: APK yığ
         run: |
