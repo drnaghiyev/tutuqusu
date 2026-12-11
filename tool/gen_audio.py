@@ -10,7 +10,7 @@ import sys
 
 import edge_tts
 
-VOICE = "az-AZ-BanuNeural"
+VOICES = {"az": "az-AZ-BanuNeural", "en": "en-US-AnaNeural"}
 
 
 async def make(item, out: pathlib.Path, sem):
@@ -18,16 +18,21 @@ async def make(item, out: pathlib.Path, sem):
     if path.exists() and path.stat().st_size > 0:
         return False
     rate = "-35%" if item["slow"] else "-10%"
+    voice = VOICES[item.get("lang", "az")]
+    pitch = "+8Hz" if item.get("lang", "az") == "az" else "+0Hz"
     async with sem:
         for attempt in range(4):
             try:
-                await edge_tts.Communicate(item["text"], VOICE, rate=rate, pitch="+8Hz").save(str(path))
+                await edge_tts.Communicate(item["text"], voice, rate=rate, pitch=pitch).save(str(path))
                 if path.stat().st_size > 0:
                     return True
             except Exception as e:  # şəbəkə xətası: yenidən cəhd
                 print(f"{item['id']}: {e}", file=sys.stderr)
             await asyncio.sleep(2 * (attempt + 1))
-    raise SystemExit(f"Səs yaradıla bilmədi: {item['id']}")
+    if path.exists():
+        path.unlink()
+    print(f"XƏBƏRDARLIQ: səs yaradılmadı, TTS işlənəcək: {item['id']}", file=sys.stderr)
+    return None
 
 
 async def main():
@@ -36,7 +41,10 @@ async def main():
     out.mkdir(parents=True, exist_ok=True)
     sem = asyncio.Semaphore(6)
     made = await asyncio.gather(*(make(p, out, sem) for p in phrases))
-    print(f"{len(phrases)} ifadə, {sum(made)} yeni səs faylı yaradıldı.")
+    failed = sum(1 for m in made if m is None)
+    print(f"{len(phrases)} ifadə, {sum(1 for m in made if m)} yeni səs faylı, {failed} xəta.")
+    if failed > len(phrases) * 0.05:
+        raise SystemExit("Səs xidməti cavab vermir, yığım dayandırıldı.")
 
 
 asyncio.run(main())

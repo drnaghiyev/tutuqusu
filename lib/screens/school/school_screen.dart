@@ -1,0 +1,191 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/phrases.dart';
+import '../../school/lessons.dart';
+import '../../services/profiles.dart';
+import '../../services/progress.dart';
+import '../../services/speech.dart';
+import '../../widgets/common.dart';
+import '../../widgets/game_view.dart';
+import '../parent_area.dart';
+import 'avatar_creator.dart';
+import 'onboarding.dart';
+
+/// 3D məktəb: personaj həyətdə və dəhlizdə gəzir, qapıya yaxınlaşıb otağa girir.
+class SchoolScreen extends StatefulWidget {
+  const SchoolScreen({super.key});
+
+  @override
+  State<SchoolScreen> createState() => _SchoolScreenState();
+}
+
+class _SchoolScreenState extends State<SchoolScreen> {
+  late final GameBridge _bridge = GameBridge(onMessage: _onMessage);
+  Profile get _p => Profiles.instance.current!;
+
+  @override
+  void initState() {
+    super.initState();
+    Progress.instance.addListener(_stars);
+  }
+
+  @override
+  void dispose() {
+    Progress.instance.removeListener(_stars);
+    super.dispose();
+  }
+
+  void _stars() => _bridge.call('setStars', [Progress.instance.stars]);
+
+  void _enter() => _bridge.call('enterSchool', [
+    {
+      'name': _p.name,
+      'stars': Progress.instance.stars,
+      'avatar': _p.avatar,
+      'position': _p.position,
+      'schoolName': 'Tutuquşu məktəbi',
+      'rooms': [for (final s in subjects) s.toRoom()],
+    },
+  ]);
+
+  void _savePos(Object? pos) {
+    if (pos is Map) {
+      _p.position = Map<String, dynamic>.from(pos);
+      Profiles.instance.update(_p);
+    }
+  }
+
+  Future<void> _onMessage(Map<String, dynamic> m) async {
+    switch (m['type']) {
+      case 'ready':
+        _enter();
+      case 'greet':
+        Speech.instance.play(Phrases.greet);
+      case 'room':
+        _savePos(m['position']);
+        final s = subjects.firstWhere((s) => s.id == m['room']);
+        await _push(SubjectScreen(subject: s, grade: _p.grade));
+      case 'menu':
+        _savePos(m['position']);
+        _menu();
+    }
+  }
+
+  Future<void> _push(Widget page) async {
+    await _bridge.call('pause', [true]);
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+    await _bridge.call('pause', [false]);
+  }
+
+  void _menu() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Text('🧍', style: TextStyle(fontSize: 30)),
+              title: const Text(
+                'Personajı dəyiş',
+                style: TextStyle(fontSize: 20),
+              ),
+              onTap: () async {
+                Navigator.pop(ctx);
+                await _push(
+                  AvatarCreatorScreen(
+                    initial: _p.avatar,
+                    title: 'Personajı dəyiş',
+                    doneLabel: 'Yadda saxla',
+                    onDone: (a) {
+                      _p.avatar = a;
+                      Profiles.instance.update(_p);
+                      Navigator.of(context).pop();
+                    },
+                  ),
+                );
+                _enter();
+              },
+            ),
+            ListTile(
+              leading: const Text('🚪', style: TextStyle(fontSize: 30)),
+              title: const Text(
+                'Başqa şagird / Çıxış',
+                style: TextStyle(fontSize: 20),
+              ),
+              onTap: () {
+                Navigator.pop(ctx);
+                Profiles.instance.current = null;
+                Navigator.of(context).pushAndRemoveUntil(
+                  MaterialPageRoute(builder: (_) => const WelcomeScreen()),
+                  (_) => false,
+                );
+              },
+            ),
+            ListTile(
+              leading: const Text('🔒', style: TextStyle(fontSize: 30)),
+              title: const Text(
+                'Valideyn bölməsi',
+                style: TextStyle(fontSize: 20),
+              ),
+              onTap: () async {
+                Navigator.pop(ctx);
+                if (await parentGate(context)) await _push(const ParentArea());
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(body: GameView(bridge: _bridge));
+  }
+}
+
+/// Otağın içi: sinfə uyğun dərslərin siyahısı.
+class SubjectScreen extends StatelessWidget {
+  const SubjectScreen({super.key, required this.subject, required this.grade});
+
+  final Subject subject;
+  final int grade;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = hexColor(subject.color);
+    final lessons = subject.lessons(grade);
+    return Scaffold(
+      backgroundColor: Color.lerp(color, Colors.white, 0.85),
+      appBar: AppBar(
+        backgroundColor: Color.lerp(color, Colors.white, 0.6),
+        title: Text('${subject.emoji} ${subject.title} · ${gradeNames[grade]}'),
+        actions: const [StarCounter()],
+      ),
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, c) => GridView.count(
+            padding: const EdgeInsets.all(16),
+            crossAxisCount: c.maxWidth > 900 ? 4 : (c.maxWidth > 560 ? 3 : 2),
+            mainAxisSpacing: 16,
+            crossAxisSpacing: 16,
+            children: [
+              for (final l in lessons)
+                BigTile(
+                  emoji: l.emoji,
+                  label: l.title,
+                  color: Colors.white,
+                  onTap: () =>
+                      Navigator.of(context)
+                          .push(MaterialPageRoute(builder: (_) => l.open())),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

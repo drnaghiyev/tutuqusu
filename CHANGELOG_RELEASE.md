@@ -1,9 +1,23 @@
-## Tutuquşu 0.2.0 — Azərbaycanca düzgün səsləndirmə
+## Tutuquşu 0.3.0 — 3D məktəb 🏫
 
-- 🔊 **Yeni Azərbaycan dili səsi.** Bütün sözlər, suallar, heyvan səsləri, AAC cümlələri və təriflər (282 ifadə) indi əvvəlcədən hazırlanmış Azərbaycan dili neyron səsi ilə səslənir. Telefonun TTS mühərriki yalnız ehtiyat üçün qalıb.
-- 🎙️ **Səsimi yaz.** Valideyn bölməsində hər sözü öz səsinizlə yaza bilərsiniz. Yazılan səs hazır səsin yerinə çalınır. Uşaqlar tanış səsi daha yaxşı qəbul edir.
-- 🐢 "Yavaş" düyməsi sözü hecalarla, aydın tələffüzlə deyir.
-- "Tap görüm!" oyununda səhv seçimdə: "Alma. Yenə bax! Armud hardadır?"
-- Danışıq sürəti ayarı indi hazır səslərə də təsir edir.
+**Qeydiyyat və personaj**
+- ✏️ Qeydiyyat: ad, sinif (Hazırlıq, I–IV) və 4 rəqəmli giriş kodu. Bir telefonda bir neçə uşaq ola bilər, hər birinin öz ulduzları var.
+- 🧍 3D personaj yaratma: dəri rəngi, 6 saç düzümü, saç rəngi, köynək, şalvar, ayaqqabı, aksesuar (eynək, papaq, bant, tac). Personaj fırlanır və əl yelləyir.
 
-Quraşdırma: `Tutuqusu-0.2.0.apk` faylını yükləyin, köhnə versiyanın üstünə quraşdırılır, ulduzlar itmir.
+**3D məktəb**
+- Personaj həyətdə və dəhlizdə gəzir: joystiklə və ya ekrana toxunaraq. Yeriş animasiyası, dalğalanan Azərbaycan bayrağı, ağaclar, skamyalar.
+- 🦜 Girişdə Tutuquşu maskotu şagirdi adı ilə salamlayır.
+- Qapıya yaxınlaşanda qapı açılır və "Gir" düyməsi çıxır.
+
+**Otaqlar (sinfə uyğun dərslər)**
+- 🦜 Nitq otağı: əvvəlki 4 nitq oyunu
+- 🔤 Azərbaycan dili: hərfi tap, ilk hərf, sözü oxu, hecaları say, düzgün yazılış
+- 🔢 Riyaziyyat: saymaq, rəqəmlər, toplama, çıxma, onluqlar, vurma cədvəli, bölmə
+- 🇬🇧 İngilis dili: rənglər, heyvanlar, yemək, bədən, əşyalar, rəqəmlər (ingilis dili səsi ilə)
+- 🌍 Həyat bilgisi: fəsillər, heyvanlar, sağlam həyat, yol qaydaları, Azərbaycan
+- 💻 İnformatika: ardıcıllıqlar, fərqli olanı tap
+- 🎵 Musiqi: ksilofon və "Melodiyanı təkrarla"
+- 🎨 Təsviri incəsənət: sərbəst rəsm, izlə və çək, rənglər
+- ⚽ Fiziki tərbiyə: səsli sayma ilə hərəkətlər
+
+588 ifadənin hamısı Azərbaycan (və ingilis) dili neyron səsi ilə səslənir.

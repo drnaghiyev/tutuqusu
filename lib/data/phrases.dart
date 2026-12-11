@@ -4,10 +4,11 @@
 /// siyahıdan istifadə edir, ona görə id-lər həmişə üst-üstə düşür.
 library;
 
+import '../school/content.dart';
 import 'words.dart';
 
 class Phrase {
-  const Phrase(this.id, this.text, {this.slow = false});
+  const Phrase(this.id, this.text, {this.slow = false, this.lang = 'az'});
 
   /// Fayl adı: `assets/audio/<id>.mp3`
   final String id;
@@ -16,7 +17,15 @@ class Phrase {
   /// Hecalarla, yavaş oxunuş.
   final bool slow;
 
-  Map<String, Object> toJson() => {'id': id, 'text': text, 'slow': slow};
+  /// 'az' və ya 'en' (ingilis dili dərsləri)
+  final String lang;
+
+  Map<String, Object> toJson() => {
+    'id': id,
+    'text': text,
+    'slow': slow,
+    'lang': lang,
+  };
 }
 
 const praises = ['Əla!', 'Afərin!', 'Çox gözəl!', 'Bəh-bəh!', 'Super!', 'Ura!'];
@@ -50,6 +59,11 @@ class Phrases {
     'finish',
     'Sən bütün kartları keçdin! Afərin!',
   );
+  static const lessonDone = Phrase(
+    'lesson_done',
+    'Dərs bitdi! Sən çox yaxşı oxudun!',
+  );
+  static const greet = Phrase('greet', 'Xoş gəldin! Gəl, dərsə gedək!');
 
   /// Səsləndirilməli bütün ifadələr.
   static List<Phrase> all() {
@@ -74,7 +88,11 @@ class Phrases {
     for (var i = 0; i < praises.length; i++) {
       out.add(praise(i));
     }
-    out.addAll([lookAgain, yourTurn, finished]);
+    out.addAll([lookAgain, yourTurn, finished, lessonDone, greet]);
+    final seen = out.map((p) => p.id).toSet();
+    for (final p in schoolPhrases()) {
+      if (seen.add(p.id)) out.add(p);
+    }
     return out;
   }
 }

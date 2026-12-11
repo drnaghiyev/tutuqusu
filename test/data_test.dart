@@ -1,5 +1,7 @@
 import 'package:duzgun_nitq/data/phrases.dart';
 import 'package:duzgun_nitq/data/words.dart';
+import 'package:duzgun_nitq/school/content.dart';
+import 'package:duzgun_nitq/school/lessons.dart';
 import 'package:duzgun_nitq/services/updater.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -33,5 +35,26 @@ void main() {
   test('səs ifadələrinin id-ləri təkrarlanmır', () {
     final ids = Phrases.all().map((p) => p.id).toList();
     expect(ids.toSet().length, ids.length);
+  });
+
+  test('rəqəmlər Azərbaycanca', () {
+    expect(numberWord(0), 'sıfır');
+    expect(numberWord(7), 'yeddi');
+    expect(numberWord(40), 'qırx');
+    expect(numberWord(58), 'əlli səkkiz');
+    expect(numberWord(100), 'yüz');
+  });
+
+  test('hər sinif üçün hər fənnin dərsi var və testlər düzgün qurulur', () {
+    for (var g = 0; g <= 4; g++) {
+      for (final s in subjects) {
+        final lessons = s.lessons(g);
+        expect(lessons, isNotEmpty, reason: '${s.title} $g');
+      }
+    }
+  });
+
+  test('əlifbada 32 hərf var', () {
+    expect(alphabet.length, 32);
   });
 }

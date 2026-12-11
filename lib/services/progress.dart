@@ -21,12 +21,34 @@ class Progress extends ChangeNotifier {
   /// Tarix (yyyy-MM-dd) -> həmin gün qazanılan ulduz
   Map<String, int> daily = {};
 
+  /// Hər şagirdin öz irəliləyişi olur: açarlar profil id-si ilə başlayır.
+  String _prefix = '';
+  String _k(String key) => '$_prefix$key';
+
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
-    stars = _p.getInt('stars') ?? 0;
-    gameCounts = _readMap('gameCounts');
-    wordSaid = _readMap('wordSaid');
-    daily = _readMap('daily');
+    _reload();
+  }
+
+  void _reload() {
+    stars = _p.getInt(_k('stars')) ?? 0;
+    gameCounts = _readMap(_k('gameCounts'));
+    wordSaid = _readMap(_k('wordSaid'));
+    daily = _readMap(_k('daily'));
+  }
+
+  /// Profil dəyişəndə çağırılır. İlk profil köhnə (profilsiz) ulduzları alır.
+  Future<void> switchProfile(String id, {bool inheritLegacy = false}) async {
+    _prefix = 'p_${id}_';
+    if (inheritLegacy && _p.getInt(_k('stars')) == null) {
+      for (final key in ['stars', 'gameCounts', 'wordSaid', 'daily']) {
+        final v = _p.get(key);
+        if (v is int) await _p.setInt(_k(key), v);
+        if (v is String) await _p.setString(_k(key), v);
+      }
+    }
+    _reload();
+    notifyListeners();
   }
 
   Map<String, int> _readMap(String key) {
@@ -54,10 +76,10 @@ class Progress extends ChangeNotifier {
     if (wordId != null) wordSaid[wordId] = (wordSaid[wordId] ?? 0) + 1;
     final t = todayKey();
     daily[t] = (daily[t] ?? 0) + 1;
-    await _p.setInt('stars', stars);
-    await _p.setString('gameCounts', jsonEncode(gameCounts));
-    await _p.setString('wordSaid', jsonEncode(wordSaid));
-    await _p.setString('daily', jsonEncode(daily));
+    await _p.setInt(_k('stars'), stars);
+    await _p.setString(_k('gameCounts'), jsonEncode(gameCounts));
+    await _p.setString(_k('wordSaid'), jsonEncode(wordSaid));
+    await _p.setString(_k('daily'), jsonEncode(daily));
     notifyListeners();
   }
 
@@ -66,10 +88,10 @@ class Progress extends ChangeNotifier {
     gameCounts = {};
     wordSaid = {};
     daily = {};
-    await _p.remove('stars');
-    await _p.remove('gameCounts');
-    await _p.remove('wordSaid');
-    await _p.remove('daily');
+    await _p.remove(_k('stars'));
+    await _p.remove(_k('gameCounts'));
+    await _p.remove(_k('wordSaid'));
+    await _p.remove(_k('daily'));
     notifyListeners();
   }
 

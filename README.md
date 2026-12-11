@@ -29,6 +29,7 @@ bütün məlumat yalnız telefonda saxlanılır.
 
 - [x] 0.1 — 4 əsas modul, ulduzlar, valideyn bölməsi, avtomatik yenilənmə
 - [x] 0.2 — Azərbaycan dili neyron səsi (az-AZ), valideynin öz səsini yazması
+- [x] 0.3 — 3D məktəb: qeydiyyat, personaj, sinfə uyğun 9 fənn otağı
 - [ ] Peşəkar diktor səsləri (`assets/audio/`)
 - [ ] Nəfəs oyunları (mikrofona üfürmək)
 - [ ] Artikulyasiya gimnastikası (kamera ilə güzgü rejimi)
@@ -38,6 +39,12 @@ bütün məlumat yalnız telefonda saxlanılır.
 - [ ] Nitq tanıma ilə tələffüzün yoxlanması
 
 ## Hazırlayanlar üçün
+
+3D məktəb səhnəsi `web3d/` qovluğundadır (three.js). Dəyişiklikdən sonra:
+
+```bash
+cd web3d && npm ci && node build.mjs   # assets/school/index.html yenilənir
+```
 
 ```bash
 flutter pub get

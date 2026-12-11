@@ -1,7 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'screens/home.dart';
+import 'screens/school/onboarding.dart';
+import 'services/profiles.dart';
 import 'services/progress.dart';
 import 'services/recordings.dart';
 import 'services/settings.dart';
@@ -11,6 +12,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await AppSettings.instance.load();
   await Progress.instance.load();
+  await Profiles.instance.load();
   await Recordings.instance.init();
   await Speech.instance.init();
   runApp(const TutuqusuApp());
@@ -50,7 +52,7 @@ class TutuqusuApp extends StatelessWidget {
                 )
               : null,
         ),
-        home: const HomeScreen(),
+        home: const WelcomeScreen(),
       ),
     );
   }

@@ -40,7 +40,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: assets/audio
-          key: audio-${{ hashFiles('lib/data/**', 'tool/gen_audio.py') }}
+          key: audio-${{ hashFiles('lib/data/**', 'lib/school/content.dart', 'tool/gen_audio.py') }}
+          restore-keys: audio-
 
       - name: Azərbaycan dili səslərini yarat
         run: |
