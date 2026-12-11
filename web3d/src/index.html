@@ -35,6 +35,21 @@
   @media (max-width: 640px) { #panel { left: 12px; bottom: 190px; } }
   #bubble { position: fixed; top: 84px; z-index: 5; left: 50%; transform: translateX(-50%); display: none; background: #fff; color: #2E7D32;
     font-size: 24px; font-weight: 800; padding: 14px 22px; border-radius: 22px; box-shadow: 0 3px 12px rgba(0,0,0,.18); }
+  #zoom { position: fixed; right: 18px; top: 160px; display: none; flex-direction: column; gap: 10px; }
+  #zoom button { border: 0; font-size: 26px; width: 64px; height: 56px; border-radius: 18px; background: rgba(255,255,255,.95); box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+  #acts { position: fixed; left: 200px; bottom: 22px; display: none; gap: 10px; }
+  #acts button { border: 0; width: 66px; height: 66px; border-radius: 20px; background: rgba(255,255,255,.95); font-size: 28px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.15); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0; }
+  #acts small { font-size: 12px; font-weight: 800; color: #455A64; }
+  #acts button.on { background: #26A69A; }
+  #acts button.on small { color: #fff; }
+  #acts button.hint { background: #FFF59D; animation: pulse 1s infinite; }
+  #actThrow { display: none; }
+  @keyframes pulse { 50% { transform: scale(1.08); } }
+  body.inroom #acts { bottom: 190px; }
+  #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .35s; z-index: 4; }
+  .mapHead { grid-column: 1 / -1; margin: 10px 4px 0; font-size: 20px; font-weight: 800; color: #455A64; }
+  .lesson.locked { opacity: .55; }
 </style>
 </head>
 <body>
@@ -49,7 +64,16 @@
 <div id="bubble"></div>
 <div id="joy"><div id="knob"></div></div>
 <button id="mapBtn" aria-label="Xəritə">🗺️</button>
+<div id="zoom"><button id="zoomIn" aria-label="Yaxınlaşdır">➕</button><button id="zoomOut" aria-label="Uzaqlaşdır">➖</button></div>
+<div id="acts">
+  <button id="actRun">🏃<small>Qaç</small></button>
+  <button id="actSit">🪑<small>Otur</small></button>
+  <button id="actGrab">✋<small>Götür</small></button>
+  <button id="actThrow">🤾<small>At</small></button>
+  <button id="actWave">👋<small>Salam</small></button>
+</div>
 <div id="panel"></div>
+<div id="fade"></div>
 <div id="map"><div id="mapBox"><h2>🗺️ Hara gedək?</h2><div id="mapList"></div><button id="mapClose">Bağla</button></div></div>
 <script>/*BUNDLE*/</script>
 </body>

@@ -29,12 +29,12 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPrefere
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 250);
 let roomLight = null;
 
 function applyQuality() {
-  renderer.setPixelRatio(low ? Math.min(window.devicePixelRatio || 1, 1) : Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setPixelRatio(low ? Math.min(window.devicePixelRatio || 1, 0.85) : Math.min(window.devicePixelRatio || 1, 1.25));
   renderer.shadowMap.enabled = !low;
   if (sun) sun.castShadow = !low;
   camera.far = low ? 90 : 250;
@@ -63,12 +63,15 @@ function setQuality(q) {
 // Avto rejimdə FPS aşağıdırsa sadə rejimə keç
 const fps = { frames: 0, time: 0, checked: false };
 function watchFps(dt) {
-  if (qualityPref !== 'auto' || low || fps.checked || mode !== 'school') return;
+  if (qualityPref !== 'auto' || low || mode !== 'school' || fading) return;
   fps.frames++;
   fps.time += dt;
-  if (fps.time >= 4) {
-    fps.checked = true;
-    if (fps.frames / fps.time < 28) {
+  if (fps.time >= 3) {
+    const f = fps.frames / fps.time;
+    fps.frames = 0;
+    fps.time = 0;
+    // Oyun yavaşdırsa sadə rejimə keç (hər 3 saniyədən bir yoxlanır)
+    if (f < 30) {
       low = true;
       applyQuality();
     }
@@ -121,6 +124,15 @@ let greeted = false;
 let waveUntil = 0;
 let creatorSpin = 0.4;
 let path = []; // avtomatik gediş nöqtələri
+let curFloor = 0;
+let starCount = 0;
+let unlockAll = false;
+let camWalls = [];
+let fading = false;
+let running = false;
+let sitting = null; // oturulan yer
+let held = null; // əldəki əşya
+const flying = new Set(); // atılmış toplar
 const RADIUS = 0.32;
 
 // Kamera
@@ -143,7 +155,7 @@ function showCreator(cfg) {
   sun.target.position.set(0, 0, 0);
   camera.position.set(0, 1.35, 3.6);
   camera.lookAt(0, 0.95, 0);
-  for (const id of ['hud', 'joy', 'panel', 'mapBtn', 'map']) $(id).style.display = 'none';
+  for (const id of ['hud', 'joy', 'panel', 'mapBtn', 'map', 'zoom', 'acts']) $(id).style.display = 'none';
   waveUntil = performance.now() / 1000 + 1.5;
 }
 
@@ -165,8 +177,18 @@ function enterSchool(data) {
   mode = 'school';
   playerName = data.name || '';
   scene = baseScene('#BDE7FF', true);
-  school = buildSchool(data.rooms || [], data.schoolName || 'Tutuquşu məktəbi');
+  school = buildSchool(
+    data.floors && data.floors.length ? data.floors : data.rooms || [],
+    data.schoolName || 'Tutuquşu məktəbi',
+    data.courts || [],
+  );
   scene.add(school.group);
+  unlockAll = !!data.unlockAll;
+  starCount = data.stars || 0;
+  // Hər mərtəbənin pilləkən zonası ayrıca "otaq"dır
+  school.floors.forEach((f, i) => {
+    f.stairs = { kind: 'stairs', floor: i, def: { id: '_stairs', emoji: '🪜', title: 'Pilləkən', color: '#455A64' } };
+  });
   // Sinif lampalarının işığı: bir işıq personajın olduğu otağa keçir
   roomLight = new THREE.PointLight('#FFF3D6', 9, 11, 1.6);
   roomLight.position.set(0, LAYOUT.wallH - 0.4, 0);
@@ -179,10 +201,12 @@ function enterSchool(data) {
   avatar = buildAvatar(data.avatar);
   avatar.traverse((o) => (o.castShadow = true));
   const p = data.position;
+  setFloor(p && p.f ? Math.min(p.f, school.floors.length - 1) : 0);
   if (p && !blocked(p.x, p.z)) {
-    avatar.position.set(p.x, 0, p.z);
+    avatar.position.set(p.x, curFloor * school.FH, p.z);
     avatar.rotation.y = p.ry ?? Math.PI;
   } else {
+    setFloor(0);
     avatar.position.set(0, 0, 20);
     avatar.rotation.y = Math.PI;
   }
@@ -194,6 +218,13 @@ function enterSchool(data) {
   $('hud').style.display = 'flex';
   $('joy').style.display = 'block';
   $('mapBtn').style.display = 'block';
+  $('zoom').style.display = 'flex';
+  $('acts').style.display = 'flex';
+  running = false;
+  sitting = null;
+  held = null;
+  flying.clear();
+  actState = '';
   $('panel').style.display = 'none';
   $('name').textContent = playerName;
   setStars(data.stars || 0);
@@ -202,11 +233,66 @@ function enterSchool(data) {
 }
 
 function setStars(n) {
+  starCount = n;
   $('stars').textContent = '⭐ ' + n;
+  if (currentRoom && currentRoom.kind === 'stairs') showPanel(currentRoom);
 }
+
+// ---------- Mərtəbələr ----------
+function setFloor(i) {
+  curFloor = i;
+  school.floors.forEach((f, k) => (f.group.visible = k === i));
+  camWalls = [...school.walls, ...school.floors[i].walls];
+  if (avatar) avatar.position.y = i * school.FH;
+}
+
+function floorLocked(i) {
+  const need = school.floors[i].need || 0;
+  return !unlockAll && starCount < need ? need : 0;
+}
+
+/** Pilləkənlə başqa mərtəbəyə keç (qaralma effekti ilə). */
+function changeFloor(i, after) {
+  if (fading) return;
+  if (i === curFloor) {
+    after && after();
+    return;
+  }
+  const need = floorLocked(i);
+  if (need) {
+    bubble(`🔒 Bu mərtəbə ${need} ⭐ ilə açılır. Səndə ${starCount} ⭐ var. Oyna, ulduz topla!`);
+    send({ type: 'locked', floor: i, need });
+    return;
+  }
+  fading = true;
+  path = [];
+  $('fade').style.opacity = '1';
+  setTimeout(() => {
+    if (sitting) standUp();
+    setFloor(i);
+    avatar.position.set(L_STAIR_X, i * school.FH, school.stairZ + 1.3);
+    avatar.rotation.y = 0;
+    cam.yaw = Math.PI;
+    currentRoom = null;
+    showPanel(null);
+    placeCamera(1, true);
+    const f = school.floors[i];
+    bubble(`${f.emoji || '🏫'} ${i + 1}-ci mərtəbə: ${f.title}`);
+    send({ type: 'floor', floor: i });
+    $('fade').style.opacity = '0';
+    setTimeout(() => {
+      fading = false;
+      after && after();
+    }, 380);
+  }, 380);
+}
+const L_STAIR_X = 0.9;
 
 // ---------- Toqquşma ----------
 function blocked(x, z) {
+  for (const c of school.floors[curFloor].colliders) {
+    if (x + RADIUS > c.minX && x - RADIUS < c.maxX && z + RADIUS > c.minZ && z - RADIUS < c.maxZ) return true;
+  }
   for (const c of school.colliders) {
     if (x + RADIUS > c.minX && x - RADIUS < c.maxX && z + RADIUS > c.minZ && z - RADIUS < c.maxZ) return true;
   }
@@ -214,12 +300,20 @@ function blocked(x, z) {
 }
 
 function roomAt(x, z) {
-  for (const r of school.rooms) {
+  for (const r of school.floors[curFloor].rooms) {
     const b = r.bounds;
     if (x > b.minX + 0.2 && x < b.maxX - 0.2 && z > b.minZ && z < b.maxZ) return r;
   }
+  if (z < school.stairZ - 0.3 && Math.abs(x) < LAYOUT.halfW && z > school.back) return school.floors[curFloor].stairs;
+  if (curFloor === 0 && z > LAYOUT.front) {
+    for (const r of school.courts) {
+      const b = r.bounds;
+      if (x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ) return r;
+    }
+  }
   return null;
 }
+const findTarget = (id) => school.rooms.find((x) => x.def.id === id) || school.courts.find((x) => x.def.id === id);
 
 // ---------- Kamera ----------
 function placeCamera(dt, snap = false) {
@@ -227,9 +321,10 @@ function placeCamera(dt, snap = false) {
   const inside = p.z < LAYOUT.front;
   // Bina içində kamera bir az yaxın və yuxarıdan
   // İçəridə tavan var: kamera alçaq və yaxın olur
-  const baseDist = inside ? Math.min(cam.wantDist, 4.4) : cam.wantDist;
+  const baseDist = inside ? Math.min(cam.wantDist, 5) : cam.wantDist;
   const pitch = inside ? Math.min(cam.pitch, 0.36) : cam.pitch;
-  camTarget.set(p.x, 1.3, p.z);
+  const fy = curFloor * school.FH;
+  camTarget.set(p.x, fy + 1.3, p.z);
   // Divar kameranı bağlamasın: hədəfdən kameraya şüa
   const dir = new THREE.Vector3(
     Math.sin(cam.yaw) * Math.cos(pitch),
@@ -238,23 +333,23 @@ function placeCamera(dt, snap = false) {
   );
   raycaster.set(camTarget, dir);
   raycaster.far = baseDist;
-  const hit = raycaster.intersectObjects(school.walls, false)[0];
+  const hit = raycaster.intersectObjects(camWalls, false)[0];
   const d = hit ? Math.max(1.0, hit.distance - 0.35) : baseDist;
   cam.dist += (d - cam.dist) * (snap ? 1 : Math.min(1, d < cam.dist ? dt * 18 : dt * 4));
   const want = camTarget.clone().addScaledVector(dir, cam.dist);
   // Kamera tavandan yuxarı çıxmasın (bina sərhədində də)
-  if (inside || want.z < LAYOUT.front + 0.3) want.y = Math.min(want.y, LAYOUT.wallH - 0.25);
+  if (inside || want.z < LAYOUT.front + 0.3) want.y = Math.min(want.y, fy + LAYOUT.wallH - 0.25);
   if (snap) camera.position.copy(want);
   else camera.position.lerp(want, Math.min(1, dt * 12));
   camera.lookAt(camTarget);
   // Kölgə işığı personajı izləyir
-  sun.position.set(p.x + 8, 16, p.z + 10);
-  sun.target.position.set(p.x, 0, p.z);
+  sun.position.set(p.x + 8, fy + 16, p.z + 10);
+  sun.target.position.set(p.x, fy, p.z);
   // Otaq işığı: personaj olduğu otağın tavanında, dəhlizdə isə üstündə
   if (roomLight && !low) {
     const r = roomAt(p.x, p.z);
     if (r && r.light) roomLight.position.copy(r.light);
-    else roomLight.position.set(0, LAYOUT.wallH - 0.4, Math.min(p.z, LAYOUT.front - 1));
+    else roomLight.position.set(0, fy + LAYOUT.wallH - 0.4, Math.min(p.z, LAYOUT.front - 1));
     roomLight.intensity = inside ? 9 : 0;
   }
 }
@@ -289,8 +384,9 @@ function moveVector() {
 
 function updateSchool(dt, t) {
   const mv = moveVector();
+  if (mv.mag > 0 && sitting) standUp();
   if (mv.mag > 0) {
-    const step = SPEED * mv.mag * dt;
+    const step = SPEED * (running ? 1.8 : 1) * mv.mag * dt;
     const p = avatar.position;
     const nx = p.x + mv.x * step;
     const nz = p.z + mv.z * step;
@@ -315,21 +411,31 @@ function updateSchool(dt, t) {
       cam.yaw += dy * Math.min(1, dt * 1.6);
     }
   }
-  animateAvatar(avatar, dt, mv.mag, t);
+  if (t < waveUntil && !held) waveAvatar(avatar, t);
+  else if (!held) resetWave(avatar);
+  if (sitting) sitPose(avatar);
+  else animateAvatar(avatar, dt, mv.mag * (running ? 1.7 : 1), t);
+  if (held) holdPose(avatar);
+  updateBalls(dt, mv);
+  updateActions();
+  cullFar();
 
   // Otaq
   const room = roomAt(avatar.position.x, avatar.position.z);
   if (room !== currentRoom) {
     currentRoom = room;
     showPanel(room);
-    if (room) {
+    if (room && room.kind === 'stairs') {
+      path = [];
+      bubble('🪜 Hansı mərtəbəyə qalxaq?');
+    } else if (room) {
       send({ type: 'enterRoom', room: room.def.id });
-      bubble(`${room.def.emoji} ${room.def.title} otağına xoş gəldin!`);
+      bubble(room.kind === 'court' ? `${room.def.emoji} ${room.def.title}: oynayaq!` : `${room.def.emoji} ${room.def.title} otağına xoş gəldin!`);
       room.waveUntil = t + 2;
     }
   }
   // Müəllimlər
-  for (const r of school.rooms) {
+  for (const r of school.floors[curFloor].rooms) {
     animateAvatar(r.teacher, dt, 0, t + r.zc);
     if (r.waveUntil && t < r.waveUntil) waveAvatar(r.teacher, t);
     else resetWave(r.teacher);
@@ -368,7 +474,8 @@ function updateSchool(dt, t) {
       u.wait -= dt;
       animateAvatar(n, dt, 0, t);
       if (u.wait <= 0) {
-        u.target.set(-16 + Math.random() * 32, 0, 11 + Math.random() * 17);
+        const [x0, x1, z0, z1] = u.area || [-10, 10, 10, 56];
+        u.target.set(x0 + Math.random() * (x1 - x0), 0, z0 + Math.random() * (z1 - z0));
         u.wait = 2 + Math.random() * 4;
       }
     } else {
@@ -381,6 +488,213 @@ function updateSchool(dt, t) {
   }
 
   placeCamera(dt);
+}
+
+// ---------- Hərəkətlər: qaç, otur, götür, at ----------
+const _v = new THREE.Vector3();
+function worldPos(o) {
+  return o.getWorldPosition(_v).clone();
+}
+function nearbyPickable() {
+  const p = avatar.position;
+  let best = null;
+  let bd = 1.6;
+  const list = [...school.pickables, ...school.floors[curFloor].pickables];
+  for (const o of list) {
+    if (o === held || !o.parent || !o.parent.visible) continue;
+    const w = worldPos(o);
+    if (Math.abs(w.y - p.y) > 2) continue;
+    const d = Math.hypot(w.x - p.x, w.z - p.z);
+    if (d < bd) {
+      bd = d;
+      best = o;
+    }
+  }
+  return best;
+}
+function nearbySeat() {
+  const p = avatar.position;
+  const list = curFloor === 0 && p.z > LAYOUT.front ? school.seats : school.floors[curFloor].seats;
+  let best = null;
+  let bd = 1.8;
+  for (const s of list) {
+    const d = Math.hypot(s.x - p.x, s.z - p.z);
+    if (d < bd) {
+      bd = d;
+      best = s;
+    }
+  }
+  return best;
+}
+function sitDown() {
+  if (sitting) return standUp();
+  path = [];
+  const seat = nearbySeat();
+  sitting = { seat, back: avatar.position.clone() };
+  if (seat) {
+    avatar.position.set(seat.x, curFloor * school.FH, seat.z);
+  }
+  send({ type: 'action', action: 'sit' });
+}
+function standUp() {
+  if (!sitting) return;
+  if (sitting.seat) avatar.position.copy(sitting.back);
+  sitting = null;
+  const u = avatar.userData;
+  u.legs.forEach((l) => (l.rotation.x = 0));
+  u.arms.forEach((a) => (a.rotation.x = 0));
+  for (const c of avatar.children) if (c.userData.baseY !== undefined) c.position.y = c.userData.baseY;
+}
+function sitPose(a) {
+  const u = a.userData;
+  // Bütün bədəni aşağı sal, ayaqları irəli uzat
+  const drop = sitting.seat ? 0.25 : 0.6;
+  for (const c of a.children) {
+    if (c.userData.baseY === undefined) c.userData.baseY = c.position.y;
+    c.position.y = c.userData.baseY - drop;
+  }
+  u.legs.forEach((l) => (l.rotation.x = -1.45));
+  u.arms.forEach((ar) => (ar.rotation.x = -0.4));
+}
+function holdPose(a) {
+  // Sağ əl irəli, əşya ovucda
+  a.userData.arms[1].rotation.x = -1.2;
+}
+function grab() {
+  if (held) return drop(false);
+  const o = nearbyPickable();
+  if (!o) {
+    bubble('✋ Yaxında götürüləcək əşya yoxdur');
+    return;
+  }
+  if (sitting) standUp();
+  flying.delete(o);
+  const hand = avatar.userData.arms[1];
+  hand.attach(o);
+  o.position.set(0, -0.62, 0.18);
+  held = o;
+  bubble(`✋ ${o.userData.pick.name} səndədir! "At" düyməsi ilə at.`);
+  send({ type: 'action', action: 'grab' });
+}
+function drop(throwIt) {
+  const o = held;
+  if (!o) return;
+  held = null;
+  avatar.userData.arms[1].rotation.x = 0;
+  const floorGroup = avatar.position.z < LAYOUT.front ? school.floors[curFloor].group : school.group;
+  floorGroup.attach(o);
+  const dir = new THREE.Vector3(Math.sin(avatar.rotation.y), 0, Math.cos(avatar.rotation.y));
+  o.userData.vel = throwIt ? dir.multiplyScalar(7).setY(5.5) : dir.multiplyScalar(0.8).setY(0);
+  flying.add(o);
+  send({ type: 'action', action: throwIt ? 'throw' : 'drop' });
+}
+function updateBalls(dt, mv) {
+  const p = avatar.position;
+  // Qaçarkən topa dəyəndə vurur
+  if (!held && mv.mag > 0.3) {
+    for (const o of [...school.pickables, ...school.floors[curFloor].pickables]) {
+      if (!o.userData.pick.kick || !o.parent.visible) continue;
+      const w = worldPos(o);
+      if (Math.abs(w.y - p.y) < 1 && Math.hypot(w.x - p.x, w.z - p.z) < 0.55) {
+        o.userData.vel = new THREE.Vector3(mv.x, 0, mv.z).multiplyScalar(running ? 9 : 5.5).setY(running ? 2.5 : 1);
+        flying.add(o);
+      }
+    }
+  }
+  for (const o of flying) {
+    const v = o.userData.vel;
+    const r = o.userData.pick.r;
+    v.y -= 9.8 * dt;
+    const nx = o.position.x + v.x * dt;
+    const nz = o.position.z + v.z * dt;
+    if (!ballBlocked(nx, o.position.z, r)) o.position.x = nx;
+    else v.x *= -0.5;
+    if (!ballBlocked(o.position.x, nz, r)) o.position.z = nz;
+    else v.z *= -0.5;
+    o.position.y += v.y * dt;
+    if (o.position.y < r) {
+      o.position.y = r;
+      v.y = Math.abs(v.y) > 1.2 ? -v.y * 0.55 : 0;
+      v.x *= 0.82;
+      v.z *= 0.82;
+    }
+    o.rotation.x += v.z * dt * 3;
+    o.rotation.z -= v.x * dt * 3;
+    checkScore(o, v);
+    if (Math.hypot(v.x, v.y, v.z) < 0.15 && o.position.y <= r + 0.01) flying.delete(o);
+  }
+}
+function ballBlocked(x, z, r) {
+  const list = [...school.colliders, ...school.floors[curFloor].colliders];
+  for (const c of list) {
+    if (x + r > c.minX && x - r < c.maxX && z + r > c.minZ && z - r < c.maxZ) return true;
+  }
+  return false;
+}
+let lastScore = 0;
+function checkScore(o, v) {
+  if (o.parent !== school.group) return;
+  const now = performance.now();
+  if (now - lastScore < 2000) return;
+  const q = o.position;
+  for (const g of school.goals) {
+    if (Math.abs(q.x - g.x) < 2.4 && q.y < 2.2 && Math.sign(q.z - g.z) === g.dir && Math.abs(q.z - g.z) < 0.8 && Math.sign(v.z) === g.dir) {
+      lastScore = now;
+      bubble('⚽ QOL! Əla vurdun!');
+      send({ type: 'score', sport: 'futbol' });
+      return;
+    }
+  }
+  for (const h of school.hoops) {
+    if (v.y < 0 && Math.abs(q.y - h.y) < 0.35 && Math.hypot(q.x - h.x, q.z - h.z) < 0.45) {
+      lastScore = now;
+      bubble('🏀 Səbətə düşdü! Afərin!');
+      send({ type: 'score', sport: 'basketbol' });
+      return;
+    }
+  }
+}
+// Düymələr: vəziyyətə görə yazısı dəyişir
+let actState = '';
+function updateActions() {
+  const near = !held && nearbyPickable();
+  const st = `${running}|${!!sitting}|${!!held}|${!!near}`;
+  if (st === actState) return;
+  actState = st;
+  $('actRun').classList.toggle('on', running);
+  $('actSit').classList.toggle('on', !!sitting);
+  $('actSit').innerHTML = sitting ? '🧍<small>Qalx</small>' : '🪑<small>Otur</small>';
+  $('actGrab').innerHTML = held ? '⬇️<small>Qoy</small>' : '✋<small>Götür</small>';
+  $('actGrab').classList.toggle('hint', !!near);
+  $('actThrow').style.display = held ? 'flex' : 'none';
+}
+const onAct = (id, fn) =>
+  $(id).addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (mode === 'school' && avatar) fn();
+  });
+onAct('actRun', () => {
+  running = !running;
+  bubble(running ? '🏃 Qaçırıq!' : '🚶 Yavaş gedirik');
+});
+onAct('actSit', sitDown);
+onAct('actGrab', grab);
+onAct('actThrow', () => drop(true));
+onAct('actWave', () => {
+  waveUntil = performance.now() / 1000 + 1.6;
+  send({ type: 'action', action: 'wave' });
+});
+
+// Uzaqdakı müəllim və şagirdləri çəkmə (zəif cihazlar üçün)
+let cullTick = 0;
+function cullFar() {
+  if (++cullTick % 10) return;
+  const p = avatar.position;
+  const lim = low ? 14 : 22;
+  for (const r of school.floors[curFloor].rooms) {
+    r.teacher.visible = Math.hypot(r.teacher.position.x - p.x, r.teacher.position.z - p.z) < lim;
+  }
+  for (const n of school.npcs) n.visible = curFloor === 0 && Math.hypot(n.position.x - p.x, n.position.z - p.z) < (low ? 30 : 60);
 }
 
 // ---------- Avtomatik yol: hər hansı otağa və ya həyətə ----------
@@ -399,20 +713,54 @@ function routeTo(target, targetRoom) {
 }
 
 function goToRoom(id) {
-  const r = school.rooms.find((x) => x.def.id === id);
+  const r = findTarget(id);
   if (!r) return;
-  // Lövhənin qarşısına
-  const t = r.center.clone();
-  t.x = r.door.x + r.side * 4.0;
-  routeTo(t, r);
   hideMap();
+  const go = () => {
+    if (r.kind === 'court') {
+      routeTo(r.center.clone(), null);
+      return;
+    }
+    // Lövhənin qarşısına
+    const t = r.center.clone();
+    t.x = r.door.x + r.side * 4.0;
+    routeTo(t, r);
+  };
+  changeFloor(r.floor || 0, go);
 }
 
 // ---------- Panel: otaqdakı dərslər ----------
 function showPanel(room) {
   const panel = $('panel');
+  document.body.classList.toggle('inroom', !!room);
   if (!room) {
     panel.style.display = 'none';
+    return;
+  }
+  if (room.kind === 'stairs') {
+    panel.innerHTML = '';
+    const head = document.createElement('div');
+    head.className = 'phead';
+    head.textContent = '🪜 Pilləkən: hansı mərtəbə?';
+    head.style.background = '#455A64';
+    panel.appendChild(head);
+    const row = document.createElement('div');
+    row.className = 'prow';
+    school.floors.forEach((f, i) => {
+      const need = floorLocked(i);
+      const b = document.createElement('button');
+      b.className = 'lesson' + (need ? ' locked' : '');
+      const here = i === curFloor ? ' (buradasan)' : '';
+      b.innerHTML = `<span class="le">${need ? '🔒' : f.emoji || '🏫'}</span><span class="lt">${i + 1}. ${f.title}${here}</span>` + (need ? `<span class="lt">${need} ⭐ lazımdır</span>` : '');
+      b.style.borderColor = need ? '#B0BEC5' : '#26A69A';
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        changeFloor(i);
+      });
+      row.appendChild(b);
+    });
+    panel.appendChild(row);
+    panel.style.display = 'block';
     return;
   }
   const lessons = room.def.lessons || [];
@@ -452,17 +800,35 @@ function buildMap() {
     hideMap();
   };
   list.appendChild(yard);
-  for (const r of school.rooms) {
+  const headEl = (text) => {
+    const h = document.createElement('div');
+    h.className = 'mapHead';
+    h.textContent = text;
+    list.appendChild(h);
+  };
+  const item = (r, locked) => {
     const b = document.createElement('button');
     b.className = 'mapItem';
-    b.textContent = `${r.def.emoji} ${r.def.title}`;
-    b.style.background = r.def.color;
+    b.textContent = `${locked ? '🔒' : r.def.emoji} ${r.def.title}`;
+    b.style.background = locked ? '#B0BEC5' : r.def.color;
     b.onclick = () => goToRoom(r.def.id);
     list.appendChild(b);
+  };
+  if (school.courts.length) {
+    headEl('🏟️ Həyətdə idman meydançaları');
+    for (const c of school.courts) item(c, false);
   }
+  school.floors.forEach((f, i) => {
+    const need = floorLocked(i);
+    headEl(`${f.emoji || '🏫'} ${i + 1}-ci mərtəbə: ${f.title || 'Dərslər'}${need ? ` (🔒 ${need} ⭐)` : ''}`);
+    for (const r of f.rooms) item(r, !!need);
+  });
 }
 const hideMap = () => ($('map').style.display = 'none');
-$('mapBtn').addEventListener('click', () => ($('map').style.display = $('map').style.display === 'flex' ? 'none' : 'flex'));
+$('mapBtn').addEventListener('click', () => {
+  if ($('map').style.display !== 'flex') buildMap();
+  $('map').style.display = $('map').style.display === 'flex' ? 'none' : 'flex';
+});
 $('mapClose').addEventListener('click', hideMap);
 
 let bubbleTimer = 0;
@@ -539,7 +905,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
     const d = Math.hypot(a.x - b.x, a.y - b.y);
-    cam.wantDist = THREE.MathUtils.clamp(pinchDist * (pinchStart / Math.max(20, d)), 2.5, 12);
+    cam.wantDist = THREE.MathUtils.clamp(pinchDist * (pinchStart / Math.max(20, d)), 1.4, 16);
   } else {
     cam.yaw -= dx * 0.008;
     cam.pitch = THREE.MathUtils.clamp(cam.pitch + dy * 0.005, 0.12, 1.25);
@@ -556,7 +922,7 @@ const ptrUp = (e) => {
 canvas.addEventListener('pointerup', ptrUp);
 canvas.addEventListener('pointercancel', (e) => pointers.delete(e.pointerId));
 canvas.addEventListener('wheel', (e) => {
-  cam.wantDist = THREE.MathUtils.clamp(cam.wantDist + e.deltaY * 0.01, 2.5, 12);
+  cam.wantDist = THREE.MathUtils.clamp(cam.wantDist + e.deltaY * 0.01, 1.4, 16);
 });
 
 /** Toxunulan yerə get; qapıya/otağa/lövhəyə toxunanda həmin otağa gir. */
@@ -570,8 +936,8 @@ function tap(cx, cy) {
     while (o && !o.userData.board && !o.userData.teacher && !o.userData.room) o = o.parent;
     if (!o) continue;
     const id = o.userData.board || o.userData.teacher || o.userData.room;
-    const r = school.rooms.find((x) => x.def.id === id);
-    if (!r) continue;
+    const r = findTarget(id);
+    if (!r || r.floor !== curFloor) continue;
     if (currentRoom === r && (o.userData.board || o.userData.teacher)) {
       send({ type: 'room', room: id, position: savePos() });
       return;
@@ -584,17 +950,30 @@ function tap(cx, cy) {
     return;
   }
   const p = new THREE.Vector3();
-  if (raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p)) {
+  if (raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -curFloor * school.FH), p)) {
     const targetRoom = roomAt(p.x, p.z);
-    if (targetRoom && targetRoom !== currentRoom) routeTo(p, targetRoom);
+    if (targetRoom && targetRoom !== currentRoom && !targetRoom.kind) routeTo(p, targetRoom);
     else path = [p];
   }
 }
 
 $('menu').addEventListener('click', () => send({ type: 'menu', position: savePos() }));
+// Yaxınlaşdır / uzaqlaşdır düymələri (iki barmaqla da olur)
+const zoomBy = (k) => {
+  cam.wantDist = THREE.MathUtils.clamp(cam.wantDist * k, 1.4, 16);
+  cam.lastManual = performance.now() / 1000;
+};
+$('zoomIn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  zoomBy(0.75);
+});
+$('zoomOut').addEventListener('click', (e) => {
+  e.stopPropagation();
+  zoomBy(1.33);
+});
 
 function savePos() {
-  return avatar ? { x: avatar.position.x, z: avatar.position.z, ry: avatar.rotation.y } : null;
+  return avatar ? { x: avatar.position.x, z: avatar.position.z, ry: avatar.rotation.y, f: curFloor } : null;
 }
 
 // ================= Əsas dövr =================
@@ -643,6 +1022,8 @@ window.game = {
     },
     position: () => avatar && { x: avatar.position.x, z: avatar.position.z },
     room: () => currentRoom && currentRoom.def.id,
+    floor: () => curFloor,
+    changeFloor,
     input,
     tap,
     cam,

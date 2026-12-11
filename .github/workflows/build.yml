@@ -40,10 +40,16 @@ jobs:
         uses: actions/cache@v4
         with:
           path: assets/audio
-          key: audio-${{ hashFiles('lib/data/**', 'lib/school/content.dart', 'tool/gen_audio.py') }}
-          restore-keys: audio-
+          key: audio-v2-${{ hashFiles('lib/data/**', 'lib/school/*content.dart', 'tool/gen_audio.py') }}-${{ github.run_id }}
+          restore-keys: |
+            audio-v2-
+            audio-
 
       - name: Azərbaycan dili səslərini yarat
+        env:
+          # GitHub Secret varsa səslər ElevenLabs ilə yaradılır (açar APK-ya düşmür)
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          ELEVENLABS_VOICE_ID: ${{ vars.ELEVENLABS_VOICE_ID }}
         run: |
           pip install edge-tts
           mkdir -p build

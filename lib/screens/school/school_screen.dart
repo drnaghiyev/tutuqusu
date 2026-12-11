@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/phrases.dart';
+import '../../school/arena_content.dart';
 import '../../school/lessons.dart';
 import '../../services/profiles.dart';
 import '../../services/progress.dart';
@@ -58,6 +59,9 @@ class _SchoolScreenState extends State<SchoolScreen> {
       'schoolName': 'Tutuquşu məktəbi',
       'quality': AppSettings.instance.graphics,
       'rooms': [for (final s in subjects) s.toRoom(_p.grade)],
+      'floors': [for (final f in floors) f.toJson(_p.grade)],
+      'courts': [for (final c in courts) c.toRoom(_p.grade)],
+      'unlockAll': AppSettings.instance.unlockFloors,
     },
   ]);
 
@@ -76,17 +80,23 @@ class _SchoolScreenState extends State<SchoolScreen> {
         Speech.instance.play(Phrases.greet);
       case 'lesson':
         _savePos(m['position']);
-        final s = subjects.firstWhere((s) => s.id == m['room']);
+        final s = findSubject('${m['room']}');
+        if (s == null) return;
         final lessons = s.lessons(_p.grade);
         final i = (m['index'] as num?)?.toInt() ?? 0;
         if (i >= 0 && i < lessons.length) await _push(lessons[i].open());
       case 'room':
         _savePos(m['position']);
-        final s = subjects.firstWhere((s) => s.id == m['room']);
+        final s = findSubject('${m['room']}');
+        if (s == null) return;
         await _push(SubjectScreen(subject: s, grade: _p.grade));
       case 'menu':
         _savePos(m['position']);
         _menu();
+      case 'score':
+        Speech.instance.play(m['sport'] == 'futbol' ? spGoal : spBasket);
+      case 'floor':
+        Speech.instance.play(Phrases.praise(0));
     }
   }
 

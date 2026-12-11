@@ -217,6 +217,14 @@ class _ParentAreaState extends State<ParentArea> {
               value: s.reduceMotion,
               onChanged: (v) => s.update(reduceMotion: v),
             ),
+            SwitchListTile(
+              title: const Text('Bütün mərtəbələr açıq olsun'),
+              subtitle: const Text(
+                'Adətən 2-ci mərtəbə 5 ⭐, 3-cü mərtəbə 15 ⭐ ilə açılır',
+              ),
+              value: s.unlockFloors,
+              onChanged: (v) => s.update(unlockFloors: v),
+            ),
             ListTile(
               title: const Text('3D qrafika'),
               subtitle: const Text(

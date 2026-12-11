@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/phrases.dart';
 import '../data/words.dart';
+import '../services/listen.dart';
 import '../services/progress.dart';
 import '../services/settings.dart';
 import '../services/speech.dart';
@@ -22,25 +23,57 @@ class _WordCardsScreenState extends State<WordCardsScreen> {
   late final PageController _pc = PageController();
   int _index = 0;
   final Set<int> _done = {};
+  bool _listening = false;
+  String _heard = '';
+  int _token = 0;
 
   List<WordItem> get _items => widget.category.items;
 
   @override
   void initState() {
     super.initState();
+    SpeechCheck.instance.init().then((_) => mounted ? setState(() {}) : null);
     WidgetsBinding.instance.addPostFrameCallback((_) => _present());
   }
 
   @override
   void dispose() {
     Speech.instance.stop();
+    SpeechCheck.instance.stop();
     _pc.dispose();
     super.dispose();
   }
 
   Future<void> _present() async {
     final w = _items[_index];
-    await Speech.instance.play(Phrases.word(w));
+    final token = ++_token;
+    setState(() => _heard = '');
+    await Speech.instance.playAll([Phrases.word(w), Phrases.yourTurn]);
+    // Söz deyildikdən sonra uşağı özü dinləyir
+    if (mounted && token == _token && SpeechCheck.instance.available) {
+      await _listen();
+    }
+  }
+
+  /// Uşağı dinlə: düz deyəndə ulduz verib növbəti sözə keçir.
+  Future<void> _listen() async {
+    if (_listening || !SpeechCheck.instance.available) return;
+    final i = _index;
+    final w = _items[i];
+    await Speech.instance.stop();
+    setState(() => _listening = true);
+    final heard = await SpeechCheck.instance.listen();
+    if (!mounted) return;
+    setState(() {
+      _listening = false;
+      _heard = heard.isEmpty ? '' : heard.first;
+    });
+    if (i != _index) return;
+    if (matchScore(heard, [w.word]) >= 0.6) {
+      await _said();
+    } else if (heard.isNotEmpty) {
+      await Speech.instance.playAll([Phrases.slow(w), Phrases.yourTurn]);
+    }
   }
 
   Future<void> _slow() async {
@@ -195,11 +228,15 @@ class _WordCardsScreenState extends State<WordCardsScreen> {
                 },
               ),
             ),
-            const Padding(
-              padding: EdgeInsets.only(bottom: 8),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
               child: Text(
-                'İndi sən de! 🗣️',
-                style: TextStyle(
+                _listening
+                    ? '👂 Dinləyirəm... de görüm!'
+                    : (_heard.isNotEmpty
+                          ? '👂 "$_heard" — bir də de!'
+                          : 'İndi sən de! 🗣️'),
+                style: const TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.w700,
                   color: Color(0xFF00897B),
@@ -230,6 +267,17 @@ class _WordCardsScreenState extends State<WordCardsScreen> {
                     color: const Color(0xFF9FA8DA),
                     onPressed: _slow,
                   ),
+                  if (SpeechCheck.instance.available)
+                    RoundAction(
+                      icon: _listening
+                          ? Icons.hearing_rounded
+                          : Icons.mic_rounded,
+                      label: 'De',
+                      color: _listening
+                          ? const Color(0xFFE57373)
+                          : const Color(0xFF4DB6AC),
+                      onPressed: _listen,
+                    ),
                   RoundAction(
                     icon: Icons.check_rounded,
                     label: 'Dedi!',

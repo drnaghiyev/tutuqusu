@@ -6,6 +6,9 @@ import '../data/phrases.dart';
 import '../data/words.dart';
 import '../screens/home.dart';
 import 'activities.dart';
+import 'arena.dart';
+import 'arena_content.dart';
+import 'memory.dart';
 import 'content.dart';
 import 'quiz.dart';
 
@@ -663,3 +666,354 @@ final subjects = <Subject>[
     (g) => [Lesson('🤸', 'Hərəkət edək', () => const ExerciseScreen())],
   ),
 ];
+
+// =====================================================================
+// 2-ci və 3-cü mərtəbə, həyətdəki meydançalar
+// =====================================================================
+
+QuizQuestion _seq(int grade) {
+  final step = grade <= 1 ? 1 : _pick([1, 2, 5, 10]);
+  final start = 1 + _r.nextInt(grade <= 1 ? 5 : 20);
+  final seq = [for (var i = 0; i < 5; i++) start + i * step];
+  final miss = 1 + _r.nextInt(3);
+  final answer = seq[miss];
+  final (opts, c) = _numOptions(answer, min: 1, spread: max(2, step));
+  return QuizQuestion(
+    prompt: 'Hansı rəqəm çatmır?',
+    audio: const [spSeq],
+    visual: [for (var i = 0; i < 5; i++) i == miss ? '❓' : '${seq[i]}']
+        .join('  '),
+    visualSize: 44,
+    options: _numOpts(opts),
+    correct: c,
+  );
+}
+
+Lesson _arena(
+  String emoji,
+  String title,
+  String gameId,
+  ArenaTheme theme,
+  ArenaRound Function(int) next, {
+  int rounds = 6,
+}) => Lesson(
+  emoji,
+  title,
+  () => ArenaGame(
+    title: '$emoji $title',
+    gameId: gameId,
+    theme: theme,
+    next: next,
+    rounds: rounds,
+  ),
+);
+
+ArenaRound Function(int) _speak(SpeakItem Function(int) f) =>
+    (i) => ArenaRound.speak(f(i));
+ArenaRound Function(int) _choice(QuizQuestion Function(int) f) =>
+    (i) => ArenaRound.choice(f(i));
+
+/// Bir mərtəbə: ad, açılması üçün lazım olan ulduz, otaqlar.
+class Floor {
+  const Floor(this.title, this.emoji, this.needStars, this.rooms);
+  final String title;
+  final String emoji;
+  final int needStars;
+  final List<Subject> rooms;
+
+  Map<String, Object> toJson(int grade) => {
+    'title': title,
+    'emoji': emoji,
+    'need': needStars,
+    'rooms': [for (final r in rooms) r.toRoom(grade)],
+  };
+}
+
+final speakFloor = <Subject>[
+  Subject(
+    'soz_ovu',
+    'Söz ovu',
+    '🔎',
+    '#FF7043',
+    (g) => [
+      for (final c in allCategories)
+        _arena(
+          c.emoji,
+          c.title,
+          'soz_ovu',
+          ArenaTheme.magic,
+          _speak(categoryWords(c)),
+        ),
+    ],
+  ),
+  Subject(
+    'heca',
+    'Heca qatarı',
+    '🚂',
+    '#8D6E63',
+    (g) => [
+      for (var n = 1; n <= 4; n++)
+        _arena(
+          '🚃' * n,
+          '$n hecalı sözlər',
+          'heca_qatari',
+          ArenaTheme.train,
+          _speak(syllableWords(n)),
+        ),
+    ],
+  ),
+  Subject(
+    'ses_sehri',
+    'Səs sehri',
+    '🎩',
+    '#7E57C2',
+    (g) => [
+      for (final l in hardSounds)
+        if (wordsWithSound(l).length >= 3)
+          _arena(
+            l,
+            '${letterName(l)} səsi',
+            'ses_sehri',
+            ArenaTheme.magic,
+            _speak(soundWords(l)),
+          ),
+    ],
+  ),
+  Subject(
+    'eks',
+    'Əks sözlər',
+    '🔄',
+    '#26C6DA',
+    (g) => [
+      _arena(
+        '🔄',
+        'Əksini de',
+        'eks_sozler',
+        ArenaTheme.tennis,
+        _speak(oppositeItems()),
+      ),
+    ],
+  ),
+  Subject(
+    'tapmaca',
+    'Tapmacalar',
+    '❓',
+    '#FFA726',
+    (g) => [
+      _arena(
+        '❓',
+        'Tapmacanı tap',
+        'tapmaca',
+        ArenaTheme.magic,
+        _speak(riddleItems()),
+      ),
+    ],
+  ),
+  Subject(
+    'say_de',
+    'Say və de',
+    '🔢',
+    '#42A5F5',
+    (g) => [
+      for (final m in [5, 10, if (g >= 1) 20])
+        _arena(
+          '🔢',
+          '1-dən $m-ə qədər',
+          'say_de',
+          ArenaTheme.basketball,
+          _speak(countSay(m)),
+        ),
+    ],
+  ),
+];
+
+final logicFloor = <Subject>[
+  Subject(
+    'ardicilliq',
+    'Ardıcıllıq',
+    '🔁',
+    '#5C6BC0',
+    (g) => [
+      _arena(
+        '🔴',
+        'Növbəti hansıdır?',
+        'ardicilliq',
+        ArenaTheme.logic,
+        _choice((_) => _pattern(g)),
+        rounds: 8,
+      ),
+      _arena(
+        '🔢',
+        'Çatmayan rəqəm',
+        'ardicilliq',
+        ArenaTheme.logic,
+        _choice((_) => _seq(g)),
+        rounds: 8,
+      ),
+    ],
+  ),
+  Subject(
+    'ferqli',
+    'Fərqli olanı tap',
+    '🕵️',
+    '#66BB6A',
+    (g) => [
+      _arena(
+        '🕵️',
+        'Fərqli olan',
+        'ferqli',
+        ArenaTheme.logic,
+        _choice((_) => _odd()),
+        rounds: 8,
+      ),
+    ],
+  ),
+  Subject(
+    'yaddas',
+    'Yaddaş',
+    '🧠',
+    '#29B6F6',
+    (g) => [
+      for (final n in [3, 4, 6, 8])
+        Lesson('🃏', '$n cüt kart', () => MemoryScreen(pairs: n)),
+    ],
+  ),
+  Subject(
+    'muqayise',
+    'Müqayisə',
+    '⚖️',
+    '#EF5350',
+    (g) => [
+      _arena(
+        '⚖️',
+        'Hansı çoxdur?',
+        'muqayise',
+        ArenaTheme.logic,
+        _choice((_) => _more(g <= 1 ? 6 : 10)),
+        rounds: 8,
+      ),
+      _arena(
+        '🔢',
+        'Say görək',
+        'muqayise',
+        ArenaTheme.logic,
+        _choice((_) => _count(g <= 1 ? 6 : 10)),
+        rounds: 8,
+      ),
+    ],
+  ),
+  Subject(
+    'nagil',
+    'Tapmaca otağı',
+    '📚',
+    '#AB47BC',
+    (g) => [
+      _arena(
+        '❓',
+        'Tapmacalar',
+        'tapmaca',
+        ArenaTheme.logic,
+        _speak(riddleItems()),
+      ),
+      _arena(
+        '🔄',
+        'Əks sözlər',
+        'eks_sozler',
+        ArenaTheme.logic,
+        _speak(oppositeItems()),
+      ),
+    ],
+  ),
+];
+
+final floors = <Floor>[
+  Floor('Dərslər', '📚', 0, subjects),
+  Floor('Danışıq mərtəbəsi', '🗣️', 5, speakFloor),
+  Floor('Məntiq mərtəbəsi', '🧠', 15, logicFloor),
+];
+
+/// Həyətdəki idman meydançaları: hər idman öz danışıq/məntiq oyunu ilə.
+final courts = <Subject>[
+  Subject(
+    'futbol',
+    'Futbol meydançası',
+    '⚽',
+    '#43A047',
+    (g) => [
+      _arena(
+        '⚽',
+        'Penalti: sözü de, qol vur!',
+        'futbol',
+        ArenaTheme.football,
+        _speak(anyWords(maxSyllables: g <= 0 ? 2 : null)),
+      ),
+    ],
+  ),
+  Subject(
+    'basketbol',
+    'Basketbol meydançası',
+    '🏀',
+    '#EF6C00',
+    (g) => [
+      _arena(
+        '🏀',
+        'Düz cavab, səbətə at!',
+        'basketbol',
+        ArenaTheme.basketball,
+        (i) => i.isEven
+            ? ArenaRound.choice(_pattern(g))
+            : ArenaRound.choice(_odd()),
+        rounds: 8,
+      ),
+      _arena(
+        '🔢',
+        'Say və at',
+        'basketbol',
+        ArenaTheme.basketball,
+        _speak(countSay(g <= 1 ? 5 : 10)),
+      ),
+    ],
+  ),
+  Subject(
+    'voleybol',
+    'Voleybol meydançası',
+    '🏐',
+    '#FBC02D',
+    (g) => [
+      _arena(
+        '🏐',
+        'Hecaları ötür',
+        'voleybol',
+        ArenaTheme.volleyball,
+        (i) => i.isEven
+            ? ArenaRound.choice(_syllables())
+            : ArenaRound.speak(syllableWords(2 + i % 2)(i)),
+      ),
+    ],
+  ),
+  Subject(
+    'tennis',
+    'Tennis kortu',
+    '🎾',
+    '#00897B',
+    (g) => [
+      _arena(
+        '🎾',
+        'Əksini qaytar',
+        'tennis',
+        ArenaTheme.tennis,
+        _speak(oppositeItems()),
+      ),
+    ],
+  ),
+];
+
+/// Otaq id-sinə görə istənilən fənn/otaq/meydança.
+Subject? findSubject(String id) {
+  for (final list in [subjects, speakFloor, logicFloor, courts]) {
+    for (final s in list) {
+      if (s.id == id) return s;
+    }
+  }
+  return null;
+}

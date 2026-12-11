@@ -25,6 +25,9 @@ class AppSettings extends ChangeNotifier {
   /// 3D qrafika: 'auto' (cihaza görə), 'low' (zəif planşet), 'high'.
   String graphics = 'auto';
 
+  /// Bütün mərtəbələr ulduzsuz açıq olsun (valideyn seçimi).
+  bool unlockFloors = false;
+
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
     soundOn = _p.getBool('soundOn') ?? true;
@@ -34,6 +37,7 @@ class AppSettings extends ChangeNotifier {
     useParentVoice = _p.getBool('useParentVoice') ?? true;
     choiceCount = _p.getInt('choiceCount') ?? 2;
     graphics = _p.getString('graphics') ?? 'auto';
+    unlockFloors = _p.getBool('unlockFloors') ?? false;
   }
 
   Future<void> update({
@@ -44,7 +48,12 @@ class AppSettings extends ChangeNotifier {
     int? choiceCount,
     bool? useParentVoice,
     String? graphics,
+    bool? unlockFloors,
   }) async {
+    if (unlockFloors != null) {
+      this.unlockFloors = unlockFloors;
+      await _p.setBool('unlockFloors', unlockFloors);
+    }
     if (graphics != null) {
       this.graphics = graphics;
       await _p.setString('graphics', graphics);

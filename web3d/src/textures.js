@@ -229,8 +229,39 @@ export function labelTexture(text, { w = 640, h = 160, bg = '#FFFFFF', fg = '#26
   g.fillStyle = fg;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.font = `bold ${font}px "Noto Sans", Roboto, sans-serif`;
-  g.fillText(text, w / 2, h / 2 + 4, w - 24);
+  // Uzun yazı sıxılıb oxunmaz olmasın: əvvəlcə şrifti kiçilt, lazım olsa iki sətrə böl
+  let size = font;
+  const fit = () => (g.font = `bold ${size}px "Noto Sans", Roboto, sans-serif`);
+  fit();
+  while (size > font * 0.62 && g.measureText(text).width > w - 32) {
+    size -= 2;
+    fit();
+  }
+  if (g.measureText(text).width > w - 32 && text.includes(' ')) {
+    const words = text.split(' ');
+    let best = 1;
+    let bestW = Infinity;
+    for (let k = 1; k < words.length; k++) {
+      const a = words.slice(0, k).join(' ');
+      const b = words.slice(k).join(' ');
+      const m = Math.max(g.measureText(a).width, g.measureText(b).width);
+      if (m < bestW) {
+        bestW = m;
+        best = k;
+      }
+    }
+    size = Math.min(font, Math.floor(h * 0.4));
+    fit();
+    while (size > 18 && bestW * (size / parseFloat(g.font.match(/(\d+)px/)[1])) > w - 32) {
+      size -= 2;
+      fit();
+      bestW = Math.max(g.measureText(words.slice(0, best).join(' ')).width, g.measureText(words.slice(best).join(' ')).width);
+    }
+    g.fillText(words.slice(0, best).join(' '), w / 2, h * 0.3 + 2);
+    g.fillText(words.slice(best).join(' '), w / 2, h * 0.72 + 2);
+  } else {
+    g.fillText(text, w / 2, h / 2 + 4, w - 24);
+  }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
