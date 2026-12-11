@@ -15,14 +15,65 @@ const $ = (id) => document.getElementById(id);
 
 // ================= Renderer =================
 const canvas = $('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+// ---------- Qrafika keyfiyyəti ----------
+// 'auto' | 'low' | 'high'. Flutter ?q=low ilə və ya setQuality ilə dəyişir.
+const params = new URLSearchParams(location.search);
+let qualityPref = params.get('q') || 'auto';
+const weakDevice =
+  (navigator.hardwareConcurrency || 8) <= 4 ||
+  (navigator.deviceMemory || 8) <= 3 ||
+  Math.min(screen.width, screen.height) * (window.devicePixelRatio || 1) < 700;
+let low = qualityPref === 'low' || (qualityPref === 'auto' && weakDevice);
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: low ? 'low-power' : 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
-renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 250);
+let roomLight = null;
+
+function applyQuality() {
+  renderer.setPixelRatio(low ? Math.min(window.devicePixelRatio || 1, 1) : Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.shadowMap.enabled = !low;
+  if (sun) sun.castShadow = !low;
+  camera.far = low ? 90 : 250;
+  camera.updateProjectionMatrix();
+  if (scene.fog) {
+    scene.fog.near = low ? 30 : 45;
+    scene.fog.far = low ? 85 : 110;
+  }
+  if (roomLight) roomLight.visible = !low;
+  // Materialları yenidən tərtib et (kölgə dəyişdi)
+  scene.traverse((o) => {
+    if (o.material) o.material.needsUpdate = true;
+  });
+  resize();
+}
+
+function setQuality(q) {
+  qualityPref = q || 'auto';
+  low = qualityPref === 'low' || (qualityPref === 'auto' && weakDevice);
+  fps.frames = 0;
+  fps.time = 0;
+  fps.checked = false;
+  applyQuality();
+}
+
+// Avto rejimdə FPS aşağıdırsa sadə rejimə keç
+const fps = { frames: 0, time: 0, checked: false };
+function watchFps(dt) {
+  if (qualityPref !== 'auto' || low || fps.checked || mode !== 'school') return;
+  fps.frames++;
+  fps.time += dt;
+  if (fps.time >= 4) {
+    fps.checked = true;
+    if (fps.frames / fps.time < 28) {
+      low = true;
+      applyQuality();
+    }
+  }
+}
 let scene = new THREE.Scene();
 let sun = null;
 
@@ -45,7 +96,7 @@ function baseScene(bg, outdoor) {
   s.add(new THREE.HemisphereLight('#FFFFFF', '#8D7B68', 1.25));
   sun = new THREE.DirectionalLight('#FFF4E0', 2.2);
   sun.position.set(8, 16, 10);
-  sun.castShadow = true;
+  sun.castShadow = !low;
   sun.shadow.mapSize.set(1024, 1024);
   const sc = sun.shadow.camera;
   sc.left = sc.bottom = -16;
@@ -116,6 +167,15 @@ function enterSchool(data) {
   scene = baseScene('#BDE7FF', true);
   school = buildSchool(data.rooms || [], data.schoolName || 'Tutuquşu məktəbi');
   scene.add(school.group);
+  // Sinif lampalarının işığı: bir işıq personajın olduğu otağa keçir
+  roomLight = new THREE.PointLight('#FFF3D6', 9, 11, 1.6);
+  roomLight.position.set(0, LAYOUT.wallH - 0.4, 0);
+  scene.add(roomLight);
+  if (data.quality) {
+    qualityPref = data.quality;
+    low = qualityPref === 'low' || (qualityPref === 'auto' && weakDevice);
+  }
+  applyQuality();
   avatar = buildAvatar(data.avatar);
   avatar.traverse((o) => (o.castShadow = true));
   const p = data.position;
@@ -166,13 +226,15 @@ function placeCamera(dt, snap = false) {
   const p = avatar.position;
   const inside = p.z < LAYOUT.front;
   // Bina içində kamera bir az yaxın və yuxarıdan
-  const baseDist = inside ? Math.min(cam.wantDist, 5.2) : cam.wantDist;
-  camTarget.set(p.x, 1.35, p.z);
+  // İçəridə tavan var: kamera alçaq və yaxın olur
+  const baseDist = inside ? Math.min(cam.wantDist, 4.4) : cam.wantDist;
+  const pitch = inside ? Math.min(cam.pitch, 0.36) : cam.pitch;
+  camTarget.set(p.x, 1.3, p.z);
   // Divar kameranı bağlamasın: hədəfdən kameraya şüa
   const dir = new THREE.Vector3(
-    Math.sin(cam.yaw) * Math.cos(cam.pitch),
-    Math.sin(cam.pitch),
-    Math.cos(cam.yaw) * Math.cos(cam.pitch),
+    Math.sin(cam.yaw) * Math.cos(pitch),
+    Math.sin(pitch),
+    Math.cos(cam.yaw) * Math.cos(pitch),
   );
   raycaster.set(camTarget, dir);
   raycaster.far = baseDist;
@@ -180,12 +242,21 @@ function placeCamera(dt, snap = false) {
   const d = hit ? Math.max(1.0, hit.distance - 0.35) : baseDist;
   cam.dist += (d - cam.dist) * (snap ? 1 : Math.min(1, d < cam.dist ? dt * 18 : dt * 4));
   const want = camTarget.clone().addScaledVector(dir, cam.dist);
+  // Kamera tavandan yuxarı çıxmasın (bina sərhədində də)
+  if (inside || want.z < LAYOUT.front + 0.3) want.y = Math.min(want.y, LAYOUT.wallH - 0.25);
   if (snap) camera.position.copy(want);
   else camera.position.lerp(want, Math.min(1, dt * 12));
   camera.lookAt(camTarget);
   // Kölgə işığı personajı izləyir
   sun.position.set(p.x + 8, 16, p.z + 10);
   sun.target.position.set(p.x, 0, p.z);
+  // Otaq işığı: personaj olduğu otağın tavanında, dəhlizdə isə üstündə
+  if (roomLight && !low) {
+    const r = roomAt(p.x, p.z);
+    if (r && r.light) roomLight.position.copy(r.light);
+    else roomLight.position.set(0, LAYOUT.wallH - 0.4, Math.min(p.z, LAYOUT.front - 1));
+    roomLight.intensity = inside ? 9 : 0;
+  }
 }
 
 // ---------- Hərəkət ----------
@@ -533,6 +604,7 @@ function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (paused) return;
+  watchFps(dt);
   step(dt, now / 1000);
   renderer.render(scene, camera);
 }
@@ -560,6 +632,8 @@ window.game = {
   },
   bubble,
   goToRoom,
+  setQuality,
+  quality: () => (low ? 'low' : 'high'),
   // Avtomatik testlər üçün
   _debug: {
     outbox,
@@ -572,6 +646,7 @@ window.game = {
     input,
     tap,
     cam,
+    calls: () => renderer.info.render.calls,
   },
 };
 send({ type: 'ready' });

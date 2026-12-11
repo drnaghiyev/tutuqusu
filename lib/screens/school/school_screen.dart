@@ -4,6 +4,7 @@ import '../../data/phrases.dart';
 import '../../school/lessons.dart';
 import '../../services/profiles.dart';
 import '../../services/progress.dart';
+import '../../services/settings.dart';
 import '../../services/speech.dart';
 import '../../widgets/common.dart';
 import '../../widgets/game_view.dart';
@@ -55,6 +56,7 @@ class _SchoolScreenState extends State<SchoolScreen> {
       'avatar': _p.avatar,
       'position': _p.position,
       'schoolName': 'Tutuquşu məktəbi',
+      'quality': AppSettings.instance.graphics,
       'rooms': [for (final s in subjects) s.toRoom(_p.grade)],
     },
   ]);
@@ -160,7 +162,10 @@ class _SchoolScreenState extends State<SchoolScreen> {
               ),
               onTap: () async {
                 Navigator.pop(ctx);
-                if (await parentGate(context)) await _push(const ParentArea());
+                if (await parentGate(context)) {
+                  await _push(const ParentArea());
+                  _bridge.call('setQuality', [AppSettings.instance.graphics]);
+                }
               },
             ),
           ],

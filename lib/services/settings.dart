@@ -22,6 +22,9 @@ class AppSettings extends ChangeNotifier {
   /// Anlama oyununda neçə şəkil göstərilsin (2–4).
   int choiceCount = 2;
 
+  /// 3D qrafika: 'auto' (cihaza görə), 'low' (zəif planşet), 'high'.
+  String graphics = 'auto';
+
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
     soundOn = _p.getBool('soundOn') ?? true;
@@ -30,6 +33,7 @@ class AppSettings extends ChangeNotifier {
     speechRate = _p.getDouble('speechRate') ?? 0.45;
     useParentVoice = _p.getBool('useParentVoice') ?? true;
     choiceCount = _p.getInt('choiceCount') ?? 2;
+    graphics = _p.getString('graphics') ?? 'auto';
   }
 
   Future<void> update({
@@ -39,7 +43,12 @@ class AppSettings extends ChangeNotifier {
     double? speechRate,
     int? choiceCount,
     bool? useParentVoice,
+    String? graphics,
   }) async {
+    if (graphics != null) {
+      this.graphics = graphics;
+      await _p.setString('graphics', graphics);
+    }
     if (useParentVoice != null) {
       this.useParentVoice = useParentVoice;
       await _p.setBool('useParentVoice', useParentVoice);

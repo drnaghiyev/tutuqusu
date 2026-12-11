@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildAvatar } from './avatar.js';
 import * as T from './textures.js';
 
@@ -9,7 +10,7 @@ export const LAYOUT = {
   halfW: 3, // dəhlizin yarı eni
   roomW: 10, // otağın z boyu
   roomD: 11, // otağın x boyu (dərinlik)
-  wallH: 3.6,
+  wallH: 3.2, // real sinif otağı hündürlüyü (≈3.2 m)
   doorW: 2.6,
 };
 
@@ -274,7 +275,7 @@ export function buildSchool(roomDefs, schoolName) {
 
     // Qapı üstündə lövhəcik
     const plate = sprite(`${def.emoji} ${def.title}`, { w: 720, h: 160, bg: def.color, fg: '#FFFFFF', font: 64 }, 2.6);
-    plate.position.set(xIn - side * 0.9, 3.25, zc);
+    plate.position.set(xIn - side * 0.9, 2.95, zc);
     group.add(plate);
 
     rooms.push({
@@ -306,6 +307,57 @@ export function buildSchool(roomDefs, schoolName) {
       colliders.push({ minX: s * (L.halfW - 0.45) - 0.35, maxX: s * (L.halfW - 0.45) + 0.35, minZ: zz - 0.35, maxZ: zz + 0.35 });
     }
   }
+
+  // ---------- Tavan, lampalar, dam ----------
+  const ceilTex = T.ceilingTexture();
+  const lampMat = new THREE.MeshBasicMaterial({ color: '#FFFBEA' });
+  const lampFrame = mat('#CFD8DC', { metalness: 0.3, roughness: 0.5 });
+  const ceiling = (w, d, x, z) => {
+    const t = ceilTex.clone();
+    t.repeat.set(w / 1.2, d / 1.2);
+    t.needsUpdate = true;
+    const m = new THREE.MeshStandardMaterial({ map: t, roughness: 1, emissive: '#4A4A44', emissiveMap: t });
+    const c = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m);
+    c.rotation.x = Math.PI / 2; // aşağı baxır
+    c.position.set(x, L.wallH - 0.005, z);
+    c.userData.ceiling = true;
+    group.add(c);
+  };
+  const lamp = (x, z, alongZ = false) => {
+    const [w, d] = alongZ ? [0.32, 1.3] : [1.3, 0.32];
+    box(w + 0.08, 0.06, d + 0.08, x, L.wallH - 0.04, z, lampFrame, { collide: false, shadow: false });
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(w, d), lampMat);
+    p.rotation.x = Math.PI / 2;
+    p.position.set(x, L.wallH - 0.075, z);
+    group.add(p);
+  };
+  const lights = [];
+  // Dəhliz
+  ceiling(L.halfW * 2, corridorLen, 0, (L.front + back) / 2);
+  for (let z = L.front - 2.5; z > back + 1; z -= 3.5) lamp(0, z, true);
+  lights.push({ x: 0, z: (L.front + back) / 2, corridor: true });
+  // Otaqlar: hər otaqda 2 sıra x 3 lampa
+  for (const r of rooms) {
+    const cx = (r.bounds.minX + r.bounds.maxX) / 2;
+    ceiling(L.roomD, L.roomW, cx, r.zc);
+    // Otağın içində xarici divar suvaqlı olsun (kərpic yalnız çöldə)
+    const xo = r.side * (L.halfW + L.roomD) - r.side * 0.21;
+    const lin = new THREE.Mesh(new THREE.PlaneGeometry(L.roomW, L.wallH), innerMat);
+    lin.position.set(xo, L.wallH / 2, r.zc);
+    lin.rotation.y = -r.side * Math.PI / 2;
+    lin.receiveShadow = true;
+    group.add(lin);
+    for (const dx of [-3, 0, 3]) for (const dz of [-2.2, 2.2]) lamp(cx + dx, r.zc + dz);
+    r.light = new THREE.Vector3(cx, L.wallH - 0.4, r.zc);
+  }
+  const backLin = new THREE.Mesh(new THREE.PlaneGeometry(L.halfW * 2, L.wallH), innerMat);
+  backLin.position.set(0, L.wallH / 2, back + 0.21);
+  group.add(backLin);
+  // Dam (çöldən baxanda): binanı örtür
+  const roofMat = mat('#90A4AE', { roughness: 0.9 });
+  box(facadeW + 0.6, 0.3, corridorLen + 0.6, 0, L.wallH + 0.15, (L.front + back) / 2, roofMat, { collide: false });
+  for (const s of [-1, 1]) box(0.25, 0.5, corridorLen + 0.6, s * (outerX + 0.2), L.wallH + 0.45, (L.front + back) / 2, trimMat, { collide: false });
+  box(facadeW + 0.6, 0.5, 0.25, 0, L.wallH + 0.45, back - 0.2, trimMat, { collide: false });
 
   // ---------- Həyət ----------
   for (const [x, z, s] of [[-9, 12, 1.2], [9, 12, 1.1], [-14, 19, 1.4], [13, 20, 1.3], [-6, 25, 1], [7, 26, 1.2], [-18, 9, 1.3], [18, 9, 1.2], [-20, 24, 1.5], [21, 25, 1.4]]) {
@@ -361,7 +413,8 @@ export function buildSchool(roomDefs, schoolName) {
     return a;
   });
 
-  return { group, colliders, walls, rooms, parrot, flag, npcs, interactive, back, outerX };
+  const merged = mergeStatic(group, walls, interactive);
+  return { group, colliders, walls: merged, rooms, parrot, flag, npcs, interactive, back, outerX, lights };
 }
 
 const POSTERS = {
@@ -466,4 +519,45 @@ function addProps(id, { group, box, side, xIn, xOut, zc, z1 }) {
       }
     }
   }
+}
+
+/**
+ * Zəif cihazlar üçün: tərpənməyən sadə qutu və müstəviləri materiala görə
+ * birləşdirir. Yüzlərlə çəkiliş (draw call) bir neçə onluğa düşür.
+ * Qaytarır: kamera şüası üçün divar meşləri (birləşdirilmiş).
+ */
+function mergeStatic(group, walls, interactive) {
+  const wallSet = new Set(walls);
+  const skip = new Set(interactive);
+  const buckets = new Map();
+  for (const o of [...group.children]) {
+    if (!o.isMesh || skip.has(o) || Object.keys(o.userData).some((k) => k !== 'ceiling')) continue;
+    const g = o.geometry;
+    if (!(g.type === 'BoxGeometry' || g.type === 'PlaneGeometry') || Array.isArray(o.material)) continue;
+    const key = `${o.material.uuid}|${wallSet.has(o) ? 'w' : 's'}|${o.castShadow ? 1 : 0}`;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(o);
+  }
+  const mergedWalls = [];
+  for (const [key, list] of buckets) {
+    if (list.length < 2 && !key.includes('|w|')) continue;
+    const geos = list.map((o) => {
+      o.updateMatrix();
+      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      g.applyMatrix4(o.matrix);
+      return g;
+    });
+    const geo = mergeGeometries(geos, false);
+    if (!geo) continue;
+    const m = new THREE.Mesh(geo, list[0].material);
+    m.castShadow = list[0].castShadow;
+    m.receiveShadow = true;
+    for (const o of list) {
+      group.remove(o);
+      o.geometry.dispose();
+    }
+    group.add(m);
+    if (key.includes('|w|')) mergedWalls.push(m);
+  }
+  return mergedWalls;
 }

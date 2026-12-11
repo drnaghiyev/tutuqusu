@@ -236,3 +236,18 @@ export function labelTexture(text, { w = 640, h = 160, bg = '#FFFFFF', fg = '#26
   t.anisotropy = 4;
   return t;
 }
+
+/** Asma tavan plitələri (Armstrong tipli), boz xətlərlə. */
+export function ceilingTexture() {
+  const [c, g] = canvas(128, 128);
+  g.fillStyle = '#F7F7F2';
+  g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 700; i++) {
+    g.fillStyle = `rgba(0,0,0,${rnd() * 0.05})`;
+    g.fillRect(rnd() * 128, rnd() * 128, 1.5, 1.5);
+  }
+  g.strokeStyle = '#C9CBC4';
+  g.lineWidth = 3;
+  g.strokeRect(0, 0, 128, 128);
+  return tex(c, 1, 1);
+}

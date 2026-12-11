@@ -218,6 +218,24 @@ class _ParentAreaState extends State<ParentArea> {
               onChanged: (v) => s.update(reduceMotion: v),
             ),
             ListTile(
+              title: const Text('3D qrafika'),
+              subtitle: const Text(
+                'Zəif planşetdə "Sadə" seçin: kölgəsiz, daha sürətli',
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'auto', label: Text('Avto')),
+                  ButtonSegment(value: 'low', label: Text('Sadə')),
+                  ButtonSegment(value: 'high', label: Text('Gözəl')),
+                ],
+                selected: {s.graphics},
+                onSelectionChanged: (v) => s.update(graphics: v.first),
+              ),
+            ),
+            ListTile(
               title: const Text('Danışıq sürəti'),
               subtitle: Slider(
                 min: 0.2,
