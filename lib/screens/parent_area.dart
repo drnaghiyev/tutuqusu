@@ -1,7 +1,6 @@
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../data/phrases.dart';
 import '../data/words.dart';
@@ -10,6 +9,7 @@ import '../services/recordings.dart';
 import '../services/settings.dart';
 import '../services/speech.dart';
 import '../services/updater.dart';
+import '../widgets/update_dialog.dart';
 import 'record_voice.dart';
 
 /// Uşağın təsadüfən valideyn bölməsinə girməməsi üçün sadə sual.
@@ -56,8 +56,6 @@ class ParentArea extends StatefulWidget {
 
 class _ParentAreaState extends State<ParentArea> {
   String _version = '';
-  String? _updateStatus;
-  UpdateInfo? _update;
 
   @override
   void initState() {
@@ -67,20 +65,7 @@ class _ParentAreaState extends State<ParentArea> {
     );
   }
 
-  Future<void> _checkUpdate() async {
-    setState(() => _updateStatus = 'Yoxlanılır...');
-    try {
-      final u = await Updater.check();
-      setState(() {
-        _update = u;
-        _updateStatus = u == null
-            ? 'Ən son versiya quraşdırılıb.'
-            : 'Yeni versiya var: ${u.version}';
-      });
-    } catch (_) {
-      setState(() => _updateStatus = 'İnternet bağlantısını yoxlayın.');
-    }
-  }
+  Future<void> _checkUpdate() => autoUpdate(context, manual: true);
 
   @override
   Widget build(BuildContext context) {
@@ -238,24 +223,12 @@ class _ParentAreaState extends State<ParentArea> {
             _section('Yenilənmə'),
             ListTile(
               title: Text('Versiya: $_version'),
-              subtitle: _updateStatus == null ? null : Text(_updateStatus!),
+              subtitle: const Text('Yeni versiya avtomatik yüklənir'),
               trailing: FilledButton(
                 onPressed: _checkUpdate,
                 child: const Text('Yoxla'),
               ),
             ),
-            if (_update != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: FilledButton.icon(
-                  icon: const Icon(Icons.download_rounded),
-                  label: Text('${_update!.version} versiyasını yüklə'),
-                  onPressed: () => launchUrl(
-                    Uri.parse(_update!.apkUrl ?? _update!.pageUrl),
-                    mode: LaunchMode.externalApplication,
-                  ),
-                ),
-              ),
             _section('Məlumat'),
             const Text(
               'Tutuquşu loqoped məşğələlərini əvəz etmir, onları evdə davam etdirməyə kömək edir. '

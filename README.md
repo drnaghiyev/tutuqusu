@@ -30,6 +30,7 @@ bütün məlumat yalnız telefonda saxlanılır.
 - [x] 0.1 — 4 əsas modul, ulduzlar, valideyn bölməsi, avtomatik yenilənmə
 - [x] 0.2 — Azərbaycan dili neyron səsi (az-AZ), valideynin öz səsini yazması
 - [x] 0.3 — 3D məktəb: qeydiyyat, personaj, sinfə uyğun 9 fənn otağı
+- [x] 0.4 — otaqlara real giriş, yeni kamera, kölgələr, avtomatik yenilənmə
 - [ ] Peşəkar diktor səsləri (`assets/audio/`)
 - [ ] Nəfəs oyunları (mikrofona üfürmək)
 - [ ] Artikulyasiya gimnastikası (kamera ilə güzgü rejimi)

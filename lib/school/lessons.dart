@@ -434,11 +434,14 @@ class Subject {
   final String color; // #RRGGBB
   final List<Lesson> Function(int grade) lessons;
 
-  Map<String, String> toRoom() => {
+  Map<String, Object> toRoom(int grade) => {
     'id': id,
     'title': title,
     'emoji': emoji,
     'color': color,
+    'lessons': [
+      for (final l in lessons(grade)) {'emoji': l.emoji, 'title': l.title},
+    ],
   };
 }
 

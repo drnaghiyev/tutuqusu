@@ -44,7 +44,7 @@ class _SchoolScreenState extends State<SchoolScreen> {
       'avatar': _p.avatar,
       'position': _p.position,
       'schoolName': 'Tutuquşu məktəbi',
-      'rooms': [for (final s in subjects) s.toRoom()],
+      'rooms': [for (final s in subjects) s.toRoom(_p.grade)],
     },
   ]);
 
@@ -61,6 +61,12 @@ class _SchoolScreenState extends State<SchoolScreen> {
         _enter();
       case 'greet':
         Speech.instance.play(Phrases.greet);
+      case 'lesson':
+        _savePos(m['position']);
+        final s = subjects.firstWhere((s) => s.id == m['room']);
+        final lessons = s.lessons(_p.grade);
+        final i = (m['index'] as num?)?.toInt() ?? 0;
+        if (i >= 0 && i < lessons.length) await _push(lessons[i].open());
       case 'room':
         _savePos(m['position']);
         final s = subjects.firstWhere((s) => s.id == m['room']);

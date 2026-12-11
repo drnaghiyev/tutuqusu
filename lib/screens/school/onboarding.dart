@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/profiles.dart';
 import '../../services/progress.dart';
 import '../../widgets/common.dart';
+import '../../widgets/update_dialog.dart';
 import '../parent_area.dart';
 import 'avatar_creator.dart';
 import 'school_screen.dart';
@@ -10,8 +11,19 @@ import 'school_screen.dart';
 Color hexColor(String h) => Color(int.parse('FF${h.substring(1)}', radix: 16));
 
 /// Başlanğıc: şagirdi seç və ya yeni qeydiyyat.
-class WelcomeScreen extends StatelessWidget {
+class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
+
+  @override
+  State<WelcomeScreen> createState() => _WelcomeScreenState();
+}
+
+class _WelcomeScreenState extends State<WelcomeScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => autoUpdate(context));
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -1,283 +1,469 @@
 import * as THREE from 'three';
+import { buildAvatar } from './avatar.js';
+import * as T from './textures.js';
 
 const mat = (color, opts = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...opts });
 
-/** Kətan üzərində yazı/emoji ilə tekstura. */
-export function textTexture(lines, { w = 512, h = 192, bg = '#FFFFFF', fg = '#263238', font = 64, radius = 36 } = {}) {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const g = c.getContext('2d');
-  g.fillStyle = bg;
-  g.beginPath();
-  g.roundRect(0, 0, w, h, radius);
-  g.fill();
-  g.fillStyle = fg;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  const arr = Array.isArray(lines) ? lines : [lines];
-  arr.forEach((line, i) => {
-    const size = i === 0 ? font : Math.round(font * 0.6);
-    g.font = `bold ${size}px "Noto Sans", "Roboto", sans-serif`;
-    const y = h / 2 + (i - (arr.length - 1) / 2) * font * 0.95;
-    g.fillText(line, w / 2, y, w - 24);
-  });
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
+export const LAYOUT = {
+  front: 6, // binanın ön divarı (z)
+  halfW: 3, // dəhlizin yarı eni
+  roomW: 10, // otağın z boyu
+  roomD: 11, // otağın x boyu (dərinlik)
+  wallH: 3.6,
+  doorW: 2.6,
+};
 
-export function signSprite(lines, opts = {}, scale = 2.4) {
-  const tex = textTexture(lines, opts);
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
-  s.scale.set(scale, (scale * (opts.h ?? 192)) / (opts.w ?? 512), 1);
+/** Sprite lövhə (həmişə kameraya baxır). */
+export function sprite(text, opts = {}, scale = 2.4) {
+  const w = opts.w ?? 640;
+  const h = opts.h ?? 160;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.labelTexture(text, opts), transparent: true }));
+  s.scale.set(scale, (scale * h) / w, 1);
   return s;
 }
 
 function tree(x, z, s = 1) {
   const g = new THREE.Group();
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.15 * s, 0.2 * s, 1.4 * s, 8), mat('#8D6E63'));
-  trunk.position.y = 0.7 * s;
-  const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(0.9 * s, 1), mat('#66BB6A', { flatShading: true }));
-  crown.position.y = 1.9 * s;
-  const crown2 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.6 * s, 1), mat('#81C784', { flatShading: true }));
-  crown2.position.set(0.4 * s, 2.4 * s, 0.2 * s);
-  g.add(trunk, crown, crown2);
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.15 * s, 0.22 * s, 1.6 * s, 8), mat('#795548'));
+  trunk.position.y = 0.8 * s;
+  trunk.castShadow = true;
+  g.add(trunk);
+  const leaf = mat('#5DAA4F', { flatShading: true });
+  const leaf2 = mat('#7BC26B', { flatShading: true });
+  for (const [dx, dy, dz, r, m] of [[0, 2.1, 0, 1, leaf], [0.5, 2.6, 0.2, 0.7, leaf2], [-0.45, 2.5, -0.2, 0.65, leaf2]]) {
+    const c = new THREE.Mesh(new THREE.IcosahedronGeometry(r * s, 1), m);
+    c.position.set(dx * s, dy * s, dz * s);
+    c.castShadow = true;
+    g.add(c);
+  }
   g.position.set(x, 0, z);
   return g;
-}
-
-function flagTexture() {
-  const c = document.createElement('canvas');
-  c.width = 384;
-  c.height = 192;
-  const g = c.getContext('2d');
-  g.fillStyle = '#00B5E2';
-  g.fillRect(0, 0, 384, 64);
-  g.fillStyle = '#EF3340';
-  g.fillRect(0, 64, 384, 64);
-  g.fillStyle = '#509E2F';
-  g.fillRect(0, 128, 384, 64);
-  // Aypara
-  g.fillStyle = '#FFFFFF';
-  g.beginPath();
-  g.arc(180, 96, 24, 0, Math.PI * 2);
-  g.fill();
-  g.fillStyle = '#EF3340';
-  g.beginPath();
-  g.arc(187, 96, 19.5, 0, Math.PI * 2);
-  g.fill();
-  // Səkkizguşəli ulduz
-  g.fillStyle = '#FFFFFF';
-  g.beginPath();
-  for (let i = 0; i < 16; i++) {
-    const r = i % 2 === 0 ? 13 : 6;
-    const a = (i / 16) * Math.PI * 2;
-    const x = 214 + Math.cos(a) * r;
-    const y = 96 + Math.sin(a) * r;
-    i === 0 ? g.moveTo(x, y) : g.lineTo(x, y);
-  }
-  g.closePath();
-  g.fill();
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
 }
 
 /** Tutuquşu maskotu. */
 export function buildParrot() {
   const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.35, 20, 16), mat('#43A047'));
-  body.scale.set(0.9, 1.2, 0.9);
-  body.position.y = 0.4;
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 12), mat('#DCEDC8'));
-  belly.scale.set(0.9, 1.2, 0.6);
-  belly.position.set(0, 0.35, 0.15);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.27, 20, 16), mat('#4CAF50'));
-  head.position.set(0, 0.92, 0.05);
-  const crest = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), mat('#E53935'));
-  crest.position.set(0, 1.15, -0.05);
-  crest.scale.set(1, 0.6, 1.4);
-  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.22, 12), mat('#FFB300'));
+  const add = (geo, color, pos, scale) => {
+    const m = new THREE.Mesh(geo, mat(color));
+    m.position.set(...pos);
+    if (scale) m.scale.set(...scale);
+    m.castShadow = true;
+    g.add(m);
+    return m;
+  };
+  add(new THREE.SphereGeometry(0.35, 20, 16), '#43A047', [0, 0.4, 0], [0.9, 1.2, 0.9]);
+  add(new THREE.SphereGeometry(0.25, 16, 12), '#DCEDC8', [0, 0.35, 0.15], [0.9, 1.2, 0.6]);
+  add(new THREE.SphereGeometry(0.27, 20, 16), '#4CAF50', [0, 0.92, 0.05]);
+  add(new THREE.SphereGeometry(0.12, 12, 10), '#E53935', [0, 1.15, -0.05], [1, 0.6, 1.4]);
+  const beak = add(new THREE.ConeGeometry(0.09, 0.22, 12), '#FFB300', [0, 0.86, 0.32]);
   beak.rotation.x = Math.PI / 2 + 0.5;
-  beak.position.set(0, 0.86, 0.32);
-  g.add(body, belly, head, crest, beak);
   for (const x of [-0.11, 0.11]) {
-    const eyeW = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), mat('#FFFFFF'));
-    eyeW.position.set(x, 0.97, 0.22);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), mat('#1B1B1B'));
-    eye.position.set(x, 0.97, 0.28);
-    g.add(eyeW, eye);
+    add(new THREE.SphereGeometry(0.075, 12, 10), '#FFFFFF', [x, 0.97, 0.22]);
+    add(new THREE.SphereGeometry(0.04, 10, 8), '#1B1B1B', [x, 0.97, 0.28]);
   }
-  const wings = [];
-  for (const s of [-1, 1]) {
-    const w = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), mat('#2E7D32'));
-    w.scale.set(0.35, 1, 0.8);
-    w.position.set(s * 0.32, 0.45, -0.02);
-    g.add(w);
-    wings.push(w);
-  }
-  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.6, 8), mat('#1E88E5'));
+  const wings = [-1, 1].map((s) => add(new THREE.SphereGeometry(0.22, 12, 10), '#2E7D32', [s * 0.32, 0.45, -0.02], [0.35, 1, 0.8]));
+  const tail = add(new THREE.ConeGeometry(0.12, 0.6, 8), '#1E88E5', [0, 0.05, -0.32]);
   tail.rotation.x = -2.6;
-  tail.position.set(0, 0.05, -0.32);
-  g.add(tail);
   g.userData.wings = wings;
   return g;
 }
 
+// Müəllimlərin görünüşü (fənnə görə)
+const TEACHERS = [
+  { skin: '#F1C27D', hair: 'buns', hairColor: '#3B2219', shirt: '#7E57C2', pants: '#37474F', shoes: '#5D4037', accessory: 'glasses' },
+  { skin: '#E0AC69', hair: 'short', hairColor: '#1B1B1B', shirt: '#546E7A', pants: '#263238', shoes: '#3E2723', accessory: 'none' },
+  { skin: '#FFE0BD', hair: 'long', hairColor: '#6D4C41', shirt: '#26A69A', pants: '#37474F', shoes: '#5D4037', accessory: 'none' },
+  { skin: '#C68642', hair: 'short', hairColor: '#3B2219', shirt: '#EF6C00', pants: '#3E2723', shoes: '#212121', accessory: 'glasses' },
+];
+
 /**
- * Məktəb səhnəsi: həyət, bayraq, ağaclar, giriş qapısı, dəhliz və otaq qapıları.
- * Qaytarır: { group, doors: [{room, pos, side}], walkable(x,z), parrot }
+ * Bütün məktəb. Qaytarır:
+ *  group, colliders (xz AABB-lər), rooms (hər otağın sərhədi, qapısı, lövhəsi),
+ *  walls (kamera üçün), parrot, flag, npcs, teachers
  */
-export function buildSchool(rooms, schoolName) {
+export function buildSchool(roomDefs, schoolName) {
+  const L = LAYOUT;
   const group = new THREE.Group();
-  const doors = [];
+  const colliders = [];
+  const walls = [];
+  const interactive = [];
 
-  // Yer
-  const grass = new THREE.Mesh(new THREE.PlaneGeometry(80, 90), mat('#9CCC65'));
-  grass.rotation.x = -Math.PI / 2;
-  grass.position.set(0, 0, -10);
-  group.add(grass);
-  const path = new THREE.Mesh(new THREE.PlaneGeometry(3, 20), mat('#E0D6C3'));
-  path.rotation.x = -Math.PI / 2;
-  path.position.set(0, 0.01, 16);
-  group.add(path);
-  const yard = new THREE.Mesh(new THREE.CircleGeometry(5, 32), mat('#E0D6C3'));
-  yard.rotation.x = -Math.PI / 2;
-  yard.position.set(0, 0.012, 13);
-  group.add(yard);
-
-  // Dəhlizin ölçüləri: qapılar hər iki tərəfdə, 7 vahid aralıqla
-  const perSide = Math.ceil(rooms.length / 2);
-  const spacing = 7;
-  const front = 6;
-  const back = front - 4 - perSide * spacing;
-  const halfW = 3;
-  const wallH = 3.2;
-  const roomDepth = 8;
-
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(halfW * 2, front - back), mat('#D7B98E'));
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.set(0, 0.02, (front + back) / 2);
-  group.add(floor);
-  // Xalça
-  const rug = new THREE.Mesh(new THREE.PlaneGeometry(1.6, front - back - 2), mat('#EF9A9A'));
-  rug.rotation.x = -Math.PI / 2;
-  rug.position.set(0, 0.03, (front + back) / 2);
-  group.add(rug);
-
-  const wallM = mat('#FFF3E0');
-  const outerM = mat('#FFCC80');
-  const addBox = (w, h, d, x, y, z, m) => {
+  const box = (w, h, d, x, y, z, m, { collide = true, wall = false, shadow = true } = {}) => {
     const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
     b.position.set(x, y, z);
+    b.castShadow = shadow;
+    b.receiveShadow = true;
     group.add(b);
+    if (collide) colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
+    if (wall) walls.push(b);
     return b;
   };
+  const plane = (w, d, x, z, m, y = 0.01) => {
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m);
+    p.rotation.x = -Math.PI / 2;
+    p.position.set(x, y, z);
+    p.receiveShadow = true;
+    group.add(p);
+    return p;
+  };
 
-  // Ön divar (giriş qapısı ilə)
-  const facadeW = halfW * 2 + roomDepth * 2;
-  const doorGap = 2.4;
-  const sideW = (facadeW - doorGap) / 2;
-  addBox(sideW, wallH + 1, 0.4, -(doorGap / 2 + sideW / 2), (wallH + 1) / 2, front, outerM);
-  addBox(sideW, wallH + 1, 0.4, doorGap / 2 + sideW / 2, (wallH + 1) / 2, front, outerM);
-  addBox(doorGap, 1.2, 0.4, 0, wallH + 0.4, front, outerM);
+  // ---------- Yer, səma ----------
+  const grassMat = new THREE.MeshStandardMaterial({ map: T.grassTexture(), roughness: 1 });
+  plane(160, 160, 0, -20, grassMat, 0);
+  const pathMat = new THREE.MeshStandardMaterial({ map: T.pathTexture(), roughness: 0.95 });
+  plane(3.2, 24, 0, 18, pathMat, 0.012);
+  const yard = new THREE.Mesh(new THREE.CircleGeometry(6, 48), new THREE.MeshStandardMaterial({ map: T.pathTexture(), roughness: 0.95 }));
+  yard.rotation.x = -Math.PI / 2;
+  yard.position.set(0, 0.014, 13);
+  yard.receiveShadow = true;
+  group.add(yard);
+
+  // ---------- Bina ölçüləri ----------
+  const perSide = Math.ceil(roomDefs.length / 2);
+  const corridorLen = perSide * L.roomW + 2;
+  const back = L.front - corridorLen;
+  const outerX = L.halfW + L.roomD;
+
+  // Dəhliz döşəməsi
+  const tileMat = new THREE.MeshStandardMaterial({ map: T.tileTexture(), roughness: 0.6 });
+  tileMat.map.repeat.set(2, corridorLen / 3);
+  plane(L.halfW * 2, corridorLen, 0, (L.front + back) / 2, tileMat, 0.02);
+  const rug = plane(1.6, corridorLen - 2, 0, (L.front + back) / 2, mat('#E57373', { roughness: 1 }), 0.025);
+  rug.receiveShadow = true;
+
+  const outerMat = new THREE.MeshStandardMaterial({ map: T.brickTexture(), roughness: 0.9 });
+  const innerMat = new THREE.MeshStandardMaterial({ map: T.plasterTexture(), roughness: 0.95 });
+  const trimMat = mat('#FFFFFF');
+
+  // ---------- Ön fasad ----------
+  const facadeW = outerX * 2;
+  const gap = L.doorW + 0.6;
+  const sideW = (facadeW - gap) / 2;
+  box(sideW, L.wallH + 1.2, 0.5, -(gap / 2 + sideW / 2), (L.wallH + 1.2) / 2, L.front, outerMat, { wall: true });
+  box(sideW, L.wallH + 1.2, 0.5, gap / 2 + sideW / 2, (L.wallH + 1.2) / 2, L.front, outerMat, { wall: true });
+  box(gap, 1.6, 0.5, 0, L.wallH + 0.4, L.front, outerMat, { collide: false, wall: true });
+  // Giriş saçağı və sütunlar
+  box(gap + 1.6, 0.2, 2.2, 0, 3.2, L.front + 1.2, mat('#FFFFFF'), { collide: false });
+  for (const x of [-(gap / 2 + 0.5), gap / 2 + 0.5]) box(0.3, 3.2, 0.3, x, 1.6, L.front + 2.1, mat('#FAFAFA'));
   // Pəncərələr
-  const winM = mat('#81D4FA', { roughness: 0.2, metalness: 0.1 });
-  for (const x of [-9, -5.5, 5.5, 9]) addBox(1.6, 1.2, 0.1, x, 2.1, front + 0.22, winM);
-  // Dam (ön tərəf)
-  const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 2.2, facadeW + 1, 3, 1), mat('#E57373', { flatShading: true }));
+  const winMat = mat('#90CAF9', { roughness: 0.15, metalness: 0.2 });
+  for (const x of [-12, -8.5, -5.5, 5.5, 8.5, 12]) {
+    box(1.8, 1.5, 0.08, x, 2.1, L.front + 0.29, winMat, { collide: false, shadow: false });
+    box(2.0, 0.12, 0.2, x, 1.3, L.front + 0.32, trimMat, { collide: false, shadow: false });
+  }
+  // Dam
+  const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 2.6, facadeW + 1.2, 3, 1), mat('#C0504D', { flatShading: true }));
   roof.rotation.z = Math.PI / 2;
   roof.rotation.x = Math.PI;
-  roof.scale.set(1, 1, 0.5);
-  roof.position.set(0, wallH + 1.6, front - 0.2);
+  roof.scale.set(1, 1, 0.45);
+  roof.position.set(0, L.wallH + 2.2, L.front - 0.3);
+  roof.castShadow = true;
   group.add(roof);
-  const sign = signSprite(['🏫 ' + schoolName], { w: 1024, h: 160, bg: '#FFFFFF', fg: '#00695C', font: 84 }, 6.5);
-  sign.position.set(0, wallH + 2.2, front + 0.6);
+  const sign = sprite('🏫 ' + schoolName, { w: 1024, h: 160, bg: '#FFFFFF', fg: '#00695C', font: 84 }, 7);
+  sign.position.set(0, L.wallH + 1.5, L.front + 0.9);
   group.add(sign);
 
-  // Dəhlizin arxa divarı
-  addBox(facadeW, wallH, 0.4, 0, wallH / 2, back, wallM);
+  // Arxa və yan xarici divarlar
+  box(facadeW, L.wallH, 0.4, 0, L.wallH / 2, back, outerMat, { wall: true });
+  for (const s of [-1, 1]) box(0.4, L.wallH, corridorLen, s * outerX, L.wallH / 2, (L.front + back) / 2, outerMat, { wall: true });
 
-  // Otaqlar
-  const doorFrameM = mat('#FFFFFF');
-  for (let i = 0; i < rooms.length; i++) {
-    const room = rooms[i];
+  // ---------- Otaqlar ----------
+  const rooms = [];
+  const woodMat = new THREE.MeshStandardMaterial({ map: T.woodFloorTexture(), roughness: 0.7 });
+  const deskMat = mat('#D7A86E', { roughness: 0.6 });
+  const legMat = mat('#90A4AE', { metalness: 0.4, roughness: 0.5 });
+
+  roomDefs.forEach((def, i) => {
     const side = i % 2 === 0 ? -1 : 1;
     const idx = Math.floor(i / 2);
-    const z = front - 4 - idx * spacing;
-    const zMin = z - spacing / 2;
-    // Otaq bloku (içəri girilmir, Flutter ekranı açılır)
-    const roomColor = new THREE.Color(room.color);
-    const block = addBox(roomDepth, wallH, spacing - 0.2, side * (halfW + roomDepth / 2), wallH / 2, z, mat(roomColor.clone().lerp(new THREE.Color('#FFFFFF'), 0.55)));
-    block.userData.room = room.id;
-    const top = addBox(roomDepth, 0.2, spacing - 0.2, side * (halfW + roomDepth / 2), wallH + 0.1, z, mat(roomColor));
-    top.userData.room = room.id;
-    // Damın üstündə böyük emoji (yuxarıdan görünsün)
-    const roofSign = signSprite([room.emoji], { w: 256, h: 256, bg: 'rgba(255,255,255,0.0)', font: 180 }, 3);
-    roofSign.position.set(side * (halfW + roomDepth / 2), wallH + 1.8, z);
-    group.add(roofSign);
+    const zc = L.front - 1 - L.roomW / 2 - idx * L.roomW;
+    const z0 = zc - L.roomW / 2;
+    const z1 = zc + L.roomW / 2;
+    const xIn = side * L.halfW; // dəhliz divarı
+    const xOut = side * outerX;
+    const cx = (xIn + xOut) / 2;
+    const color = new THREE.Color(def.color);
 
-    // Dəhliz divarı (qapı boşluğu ilə)
-    const dW = 1.8;
-    const wx = side * halfW;
-    const seg = (spacing - dW) / 2;
-    addBox(0.3, wallH, seg, wx, wallH / 2, zMin + seg / 2, wallM);
-    addBox(0.3, wallH, seg, wx, wallH / 2, zMin + spacing - seg / 2, wallM);
-    addBox(0.3, wallH - 2.4, dW, wx, 2.4 + (wallH - 2.4) / 2, z, wallM);
-    // Qapı
-    const doorM = mat(room.color);
-    const door = addBox(0.12, 2.3, dW - 0.2, wx + side * 0.12, 1.15, z, doorM);
-    door.userData.room = room.id;
-    addBox(0.16, 0.12, dW, wx, 2.4, z, doorFrameM);
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), mat('#FFD54F', { metalness: 0.5, roughness: 0.3 }));
-    knob.position.set(wx - side * 0.02, 1.1, z + 0.55);
-    group.add(knob);
+    // Döşəmə
+    const f = plane(L.roomD, L.roomW, cx, zc, woodMat, 0.02);
+    f.userData.room = def.id;
+    // Divarın aşağı rəngli paneli
+    const panelMat = mat(color.clone().lerp(new THREE.Color('#FFFFFF'), 0.45));
+
+    // Dəhliz divarı (qapı yeri ilə)
+    const seg = (L.roomW - L.doorW) / 2;
+    for (const zz of [z0 + seg / 2, z1 - seg / 2]) {
+      box(0.3, L.wallH, seg, xIn, L.wallH / 2, zz, innerMat, { wall: true });
+      box(0.32, 1.0, seg, xIn, 0.5, zz, panelMat, { collide: false, wall: true });
+    }
+    box(0.3, L.wallH - 2.7, L.doorW, xIn, 2.7 + (L.wallH - 2.7) / 2, zc, innerMat, { collide: false, wall: true });
+    // Qapı çərçivəsi və açıq qapı
+    const frameMat = mat(def.color);
+    box(0.4, 0.18, L.doorW + 0.3, xIn, 2.7, zc, frameMat, { collide: false });
+    for (const zz of [zc - L.doorW / 2 - 0.08, zc + L.doorW / 2 + 0.08]) box(0.4, 2.7, 0.16, xIn, 1.35, zz, frameMat, { collide: false });
+    const door = new THREE.Group();
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.5, L.doorW - 0.2), frameMat);
+    leaf.position.set(0, 1.25, (L.doorW - 0.2) / 2);
+    leaf.castShadow = true;
+    door.add(leaf);
+    door.position.set(xIn + side * 0.1, 0, zc - L.doorW / 2 + 0.1);
+    door.rotation.y = Math.PI; // açıq, divara söykənib
+    group.add(door);
+
+    // Otaq arası divar (yalnız bir dəfə: hər otağın "z0" tərəfi + sonuncunun "z1")
+    box(L.roomD, L.wallH, 0.3, cx, L.wallH / 2, z0, innerMat, { wall: true });
+    if (idx === 0) box(L.roomD, L.wallH, 0.3, cx, L.wallH / 2, z1, innerMat, { wall: true });
+
     // Lövhə
-    const plate = signSprite([room.emoji + ' ' + room.title], { w: 640, h: 160, bg: room.color, fg: '#FFFFFF', font: 64 }, 2.4);
-    plate.material.depthTest = false;
-    plate.renderOrder = 10;
-    plate.position.set(wx - side * 1.3, 3.1, z);
+    const boardX = xOut - side * 0.25;
+    const board = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.2, 2.1),
+      new THREE.MeshStandardMaterial({ map: T.boardTexture(`${def.emoji} ${def.title}`, (def.lessons || []).map((l) => `${l.emoji} ${l.title}`)), roughness: 0.9 }),
+    );
+    board.position.set(boardX, 1.9, zc);
+    board.rotation.y = -side * Math.PI / 2;
+    board.userData.board = def.id;
+    group.add(board);
+    interactive.push(board);
+
+    // Müəllim masası və müəllim
+    const tdX = xOut - side * 2.2;
+    box(1.0, 0.75, 2.0, tdX, 0.375, zc - 2.6, deskMat);
+    const teacher = buildAvatar(TEACHERS[i % TEACHERS.length]);
+    teacher.scale.setScalar(1.18);
+    teacher.position.set(xOut - side * 1.3, 0, zc + 2.3);
+    teacher.rotation.y = -side * Math.PI / 2;
+    teacher.traverse((o) => (o.castShadow = true));
+    teacher.userData.teacher = def.id;
+    group.add(teacher);
+    colliders.push({ minX: teacher.position.x - 0.35, maxX: teacher.position.x + 0.35, minZ: teacher.position.z - 0.35, maxZ: teacher.position.z + 0.35 });
+
+    // Partalar (idman zalında yoxdur)
+    if (def.id !== 'idman' && def.id !== 'musiqi') {
+      for (let r = 0; r < 3; r++) {
+        for (const dz of [-2.2, 2.2]) {
+          const dx = xIn + side * (2.6 + r * 2.1);
+          box(0.8, 0.08, 1.6, dx, 0.72, zc + dz, deskMat);
+          for (const lz of [-0.7, 0.7]) box(0.06, 0.7, 0.06, dx, 0.35, zc + dz + lz, legMat, { collide: false });
+          box(0.45, 0.06, 0.45, dx - side * 0.6, 0.45, zc + dz, mat(def.color), { collide: false });
+          if (def.id === 'informatika') {
+            const mon = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.5, 0.7), mat('#263238'));
+            mon.position.set(dx + side * 0.2, 1.05, zc + dz);
+            group.add(mon);
+            const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.42), new THREE.MeshBasicMaterial({ map: T.screenTexture('#29B6F6', '💻') }));
+            scr.position.set(dx + side * 0.16, 1.05, zc + dz);
+            scr.rotation.y = -side * Math.PI / 2;
+            group.add(scr);
+          }
+        }
+      }
+    }
+
+    // Plakatlar (yan divarlarda)
+    const posters = POSTERS[def.id] || [];
+    posters.forEach(([big, small, bg], k) => {
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.38), new THREE.MeshStandardMaterial({ map: T.posterTexture(big, small, bg) }));
+      const wallZ = k % 2 === 0 ? z0 + 0.17 : z1 - 0.17;
+      p.position.set(cx + side * (k < 2 ? -1.8 : 1.6), 2.0, wallZ);
+      p.rotation.y = k % 2 === 0 ? 0 : Math.PI;
+      group.add(p);
+    });
+
+    // Fənnə uyğun əşyalar
+    addProps(def.id, { group, box, side, xIn, xOut, zc, z0, z1, colliders });
+
+    // Qapı üstündə lövhəcik
+    const plate = sprite(`${def.emoji} ${def.title}`, { w: 720, h: 160, bg: def.color, fg: '#FFFFFF', font: 64 }, 2.6);
+    plate.position.set(xIn - side * 0.9, 3.25, zc);
     group.add(plate);
-    doors.push({ room, pos: new THREE.Vector3(wx - side * 0.9, 0, z), side, mesh: door });
+
+    rooms.push({
+      def,
+      side,
+      zc,
+      bounds: { minX: Math.min(xIn, xOut), maxX: Math.max(xIn, xOut), minZ: z0, maxZ: z1 },
+      door: new THREE.Vector3(xIn, 0, zc),
+      corridor: new THREE.Vector3(0, 0, zc),
+      center: new THREE.Vector3(cx, 0, zc),
+      teacher,
+      board,
+    });
+  });
+
+  // ---------- Dəhliz bəzəkləri: şkaflar, bitkilər ----------
+  for (let k = 0; k < perSide; k++) {
+    for (const s of [-1, 1]) {
+      const z = L.front - 1 - L.roomW / 2 - k * L.roomW;
+      const zz = z + L.roomW / 2 - 1.0;
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.22, 0.5, 12), mat('#8D6E63'));
+      pot.position.set(s * (L.halfW - 0.45), 0.25, zz);
+      pot.castShadow = true;
+      group.add(pot);
+      const plant = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45, 1), mat('#66BB6A', { flatShading: true }));
+      plant.position.set(s * (L.halfW - 0.45), 0.85, zz);
+      plant.castShadow = true;
+      group.add(plant);
+      colliders.push({ minX: s * (L.halfW - 0.45) - 0.35, maxX: s * (L.halfW - 0.45) + 0.35, minZ: zz - 0.35, maxZ: zz + 0.35 });
+    }
   }
 
-  // Yan divarlar (dəhlizdən kənar xarici)
-  const totalLen = front - back;
-  for (const s of [-1, 1]) addBox(0.4, wallH, totalLen, s * (halfW + roomDepth), wallH / 2, (front + back) / 2, outerM);
-
-  // Həyət bəzəkləri
-  for (const [x, z, s] of [[-8, 12, 1.2], [8, 12, 1.1], [-13, 18, 1.4], [12, 19, 1.3], [-6, 22, 1], [7, 24, 1.2], [-16, 8, 1.3], [16, 8, 1.2]]) {
+  // ---------- Həyət ----------
+  for (const [x, z, s] of [[-9, 12, 1.2], [9, 12, 1.1], [-14, 19, 1.4], [13, 20, 1.3], [-6, 25, 1], [7, 26, 1.2], [-18, 9, 1.3], [18, 9, 1.2], [-20, 24, 1.5], [21, 25, 1.4]]) {
     group.add(tree(x, z, s));
+    colliders.push({ minX: x - 0.3, maxX: x + 0.3, minZ: z - 0.3, maxZ: z + 0.3 });
   }
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 6, 8), mat('#B0BEC5', { metalness: 0.6, roughness: 0.3 }));
-  pole.position.set(4, 3, 9.5);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 7, 8), mat('#B0BEC5', { metalness: 0.6, roughness: 0.3 }));
+  pole.position.set(4.5, 3.5, 10);
+  pole.castShadow = true;
   group.add(pole);
-  const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.9, 12, 1), new THREE.MeshStandardMaterial({ map: flagTexture(), side: THREE.DoubleSide }));
-  flag.position.set(4.92, 5.4, 9.5);
+  colliders.push({ minX: 4.3, maxX: 4.7, minZ: 9.8, maxZ: 10.2 });
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(2, 1, 14, 1), new THREE.MeshStandardMaterial({ map: T.flagTexture(), side: THREE.DoubleSide }));
+  flag.position.set(5.52, 6.4, 10);
+  flag.castShadow = true;
   group.add(flag);
-
-  // Skamyalar
-  for (const x of [-4, 4]) {
-    addBox(1.6, 0.1, 0.5, x, 0.45, 15, mat('#A1887F'));
-    addBox(0.1, 0.45, 0.4, x - 0.7, 0.22, 15, mat('#6D4C41'));
-    addBox(0.1, 0.45, 0.4, x + 0.7, 0.22, 15, mat('#6D4C41'));
+  for (const x of [-4.2, 4.2]) {
+    box(1.8, 0.1, 0.55, x, 0.48, 16, mat('#A1887F'));
+    for (const dx of [-0.75, 0.75]) box(0.1, 0.48, 0.45, x + dx, 0.24, 16, mat('#6D4C41'), { collide: false });
   }
+  // Hasar (sərhəd)
+  const fenceMat = mat('#FFFFFF');
+  for (let x = -26; x <= 26; x += 2) box(0.12, 0.9, 0.12, x, 0.45, 31, fenceMat, { collide: false });
+  box(52, 0.08, 0.06, 0, 0.75, 31, fenceMat, { collide: false });
+  colliders.push({ minX: -60, maxX: 60, minZ: 30.6, maxZ: 40 });
+  colliders.push({ minX: -60, maxX: -26, minZ: L.front, maxZ: 40 });
+  colliders.push({ minX: 26, maxX: 60, minZ: L.front, maxZ: 40 });
+  colliders.push({ minX: -60, maxX: -outerX, minZ: -200, maxZ: L.front });
+  colliders.push({ minX: outerX, maxX: 60, minZ: -200, maxZ: L.front });
 
-  // Tutuquşu maskotu girişdə
+  // Tutuquşu maskotu
   const parrot = buildParrot();
   const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 1, 12), mat('#8D6E63'));
-  stand.position.set(-2.2, 0.5, 8);
+  stand.position.set(-2.4, 0.5, 8.6);
+  stand.castShadow = true;
   group.add(stand);
-  parrot.position.set(-2.2, 1, 8);
+  parrot.position.set(-2.4, 1, 8.6);
   group.add(parrot);
+  colliders.push({ minX: -2.8, maxX: -2.0, minZ: 8.2, maxZ: 9.0 });
 
-  function walkable(x, z) {
-    if (z > front + 0.35) return Math.abs(x) < 25 && z < 30 && !(Math.hypot(x + 2.2, z - 8) < 0.7) && !(Math.hypot(x - 4, z - 9.5) < 0.3);
-    if (z > front - 0.35) return Math.abs(x) < doorGap / 2 - 0.3;
-    return Math.abs(x) < halfW - 0.45 && z > back + 0.5;
+  // Həyətdə gəzən şagirdlər
+  const npcLooks = [
+    { hair: 'ponytail', hairColor: '#6D4C41', shirt: '#EC407A', pants: '#5C6BC0', shoes: '#FFFFFF', accessory: 'bow' },
+    { hair: 'spiky', hairColor: '#1B1B1B', shirt: '#FFCA28', pants: '#37474F', shoes: '#EF5350', skin: '#E0AC69' },
+    { hair: 'curly', hairColor: '#3B2219', shirt: '#66BB6A', pants: '#455A64', shoes: '#42A5F5', skin: '#C68642', accessory: 'cap' },
+  ];
+  const npcs = npcLooks.map((look, k) => {
+    const a = buildAvatar(look);
+    a.traverse((o) => (o.castShadow = true));
+    a.position.set(-8 + k * 8, 0, 20 - k * 2);
+    a.userData.target = a.position.clone();
+    a.userData.wait = 1 + k;
+    group.add(a);
+    return a;
+  });
+
+  return { group, colliders, walls, rooms, parrot, flag, npcs, interactive, back, outerX };
+}
+
+const POSTERS = {
+  nitq: [['🦜', 'Danış!', '#E0F2F1'], ['👄', 'A-O-U', '#FFF3E0'], ['🗣️', 'Səslər', '#E3F2FD'], ['🎵', 'Ritm', '#FCE4EC']],
+  azdili: [['Aa', 'Əlifba', '#FFEBEE'], ['Bb Cc', 'Hərflər', '#FFF8E1'], ['📖', 'Oxu', '#E8F5E9'], ['✍️', 'Yaz', '#E3F2FD']],
+  riyaziyyat: [['1 2 3', 'Say', '#E3F2FD'], ['➕➖', 'Hesabla', '#FFF3E0'], ['×', 'Vurma', '#E8F5E9'], ['🔷', 'Fiqurlar', '#F3E5F5']],
+  ingilis: [['ABC', 'English', '#EDE7F6'], ['👋', 'Hello!', '#FFF8E1'], ['🍎', 'Apple', '#FFEBEE'], ['🐱', 'Cat', '#E0F7FA']],
+  heyat: [['🌍', 'Dünya', '#E8F5E9'], ['☀️🌧️', 'Hava', '#E3F2FD'], ['🌱', 'Təbiət', '#F1F8E9'], ['🚦', 'Yol', '#FFF3E0']],
+  informatika: [['💻', 'Kompüter', '#ECEFF1'], ['🧩', 'Məntiq', '#E3F2FD'], ['🖱️', 'Siçan', '#F3E5F5'], ['⌨️', 'Klaviatura', '#FFF8E1']],
+  musiqi: [['🎵', 'Do Re Mi', '#FCE4EC'], ['🎹', 'Piano', '#F3E5F5'], ['🥁', 'Ritm', '#FFF3E0'], ['🎻', 'Skripka', '#E8EAF6']],
+  resm: [['🎨', 'Rənglər', '#FFF3E0'], ['🖍️', 'Çək', '#FCE4EC'], ['🌈', 'Göy qurşağı', '#E3F2FD'], ['🖼️', 'Sərgi', '#F1F8E9']],
+  idman: [['⚽', 'Futbol', '#E8F5E9'], ['🤸', 'Gimnastika', '#FFF3E0'], ['🏃', 'Qaç', '#E3F2FD'], ['🏀', 'Basketbol', '#FBE9E7']],
+};
+
+function addProps(id, { group, box, side, xIn, xOut, zc, z1 }) {
+  const m = (c, o) => mat(c, o);
+  if (id === 'heyat') {
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.35, 24, 16), m('#42A5F5'));
+    globe.position.set(xOut - side * 2.2, 1.15, zc - 2.9);
+    group.add(globe);
+    const land = new THREE.Mesh(new THREE.SphereGeometry(0.355, 12, 8, 0, 2, 0.6, 1.4), m('#66BB6A'));
+    land.position.copy(globe.position);
+    group.add(land);
+    for (const dz of [-4, 4]) {
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.22, 0.5, 12), m('#8D6E63'));
+      pot.position.set(xOut - side * 0.6, 0.25, zc + dz);
+      group.add(pot);
+      const pl = new THREE.Mesh(new THREE.ConeGeometry(0.4, 1.2, 8), m('#43A047', { flatShading: true }));
+      pl.position.set(xOut - side * 0.6, 1.1, zc + dz);
+      group.add(pl);
+    }
+  } else if (id === 'riyaziyyat') {
+    // Çötkə (abak)
+    const ax = xOut - side * 2.2;
+    box(0.1, 0.9, 1.4, ax, 1.2, zc - 2.6, m('#8D6E63'), { collide: false });
+    const colors = ['#E53935', '#FDD835', '#43A047', '#1E88E5', '#8E24AA'];
+    colors.forEach((c, r) => {
+      for (let k = 0; k < 6; k++) {
+        const bead = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), m(c));
+        bead.position.set(ax, 0.95 + r * 0.13, zc - 3.1 + k * 0.13);
+        group.add(bead);
+      }
+    });
+  } else if (id === 'musiqi') {
+    // Piano
+    const px = xOut - side * 2.5;
+    box(1.2, 1.1, 2.6, px, 0.55, zc - 2.4, m('#212121', { roughness: 0.3 }));
+    box(0.5, 0.05, 2.4, px - side * 0.8, 0.85, zc - 2.4, m('#FAFAFA'), { collide: false });
+    // Baraban
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.6, 20), m('#E53935'));
+    drum.position.set(xIn + side * 4, 0.3, zc + 2);
+    group.add(drum);
+    // Ksilofon
+    const xx = xIn + side * 4.5;
+    for (let k = 0; k < 8; k++) {
+      box(0.25, 0.06, 0.9 - k * 0.06, xx + side * (k * 0.3 - 1), 0.75, zc - 1, m(['#EF5350', '#FF9800', '#FFEB3B', '#66BB6A', '#26C6DA', '#42A5F5', '#7E57C2', '#EC407A'][k]), { collide: false });
+    }
+    box(2.6, 0.7, 1, xx + side * 0.05, 0.35, zc - 1, m('#8D6E63'));
+  } else if (id === 'resm') {
+    for (const dz of [-3.2, 3.2]) {
+      const ex = xOut - side * 1.6;
+      for (const lz of [-0.4, 0.4]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.8, 6), m('#8D6E63'));
+        leg.position.set(ex, 0.9, zc + dz + lz);
+        leg.rotation.x = lz > 0 ? -0.15 : 0.15;
+        group.add(leg);
+      }
+      const canvasM = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.8), new THREE.MeshStandardMaterial({ map: T.posterTexture('🌈', ''), side: THREE.DoubleSide }));
+      canvasM.position.set(ex - side * 0.08, 1.35, zc + dz);
+      canvasM.rotation.y = -side * Math.PI / 2;
+      group.add(canvasM);
+    }
+  } else if (id === 'idman') {
+    // Döşək və top
+    box(3, 0.12, 2, xIn + side * 5.5, 0.06, zc + 2.5, m('#42A5F5'), { collide: false });
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 14), m('#FF7043'));
+    ball.position.set(xIn + side * 4, 0.3, zc - 2);
+    ball.castShadow = true;
+    group.add(ball);
+    // Basketbol halqası
+    const hx = xOut - side * 0.3;
+    box(0.1, 1.0, 1.4, hx, 2.9, zc - 3.2, m('#FFFFFF'), { collide: false });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.03, 8, 20), m('#FF5722'));
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(hx - side * 0.4, 2.6, zc - 3.2);
+    group.add(ring);
+  } else if (id === 'nitq') {
+    // Böyük güzgü və hərf kubları
+    const mirror = new THREE.Mesh(new THREE.CircleGeometry(0.6, 32), m('#E3F2FD', { metalness: 0.9, roughness: 0.05 }));
+    mirror.position.set(xOut - side * 0.27, 1.6, zc - 3.6);
+    mirror.rotation.y = -side * Math.PI / 2;
+    group.add(mirror);
+    ['#EF5350', '#FFCA28', '#66BB6A', '#42A5F5'].forEach((c, k) => box(0.35, 0.35, 0.35, xOut - side * 2.2, 0.93 + (k % 2) * 0.36, zc - 3.2 + Math.floor(k / 2) * 0.4, m(c), { collide: false }));
+  } else if (id === 'azdili' || id === 'ingilis') {
+    // Kitab rəfi
+    const sx = xIn + side * 0.4;
+    box(0.5, 2, 2.4, sx, 1, z1 - 2, m('#8D6E63'));
+    const bookColors = ['#E53935', '#1E88E5', '#43A047', '#FDD835', '#8E24AA', '#FB8C00'];
+    for (let r = 0; r < 3; r++) {
+      for (let k = 0; k < 8; k++) {
+        box(0.32, 0.4, 0.18, sx + side * 0.05, 0.45 + r * 0.6, z1 - 3 + k * 0.25, m(bookColors[(k + r) % 6]), { collide: false, shadow: false });
+      }
+    }
   }
-
-  return { group, doors, walkable, parrot, flag, front, back };
 }

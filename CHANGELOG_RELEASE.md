@@ -1,13 +1,21 @@
-## Tutuquşu 0.3.1 — asan quraşdırma
+## Tutuquşu 0.4.0 — peşəkar 3D məktəb və avtomatik yenilənmə
 
-Hansı faylı yükləməli?
-- **`Tutuqusu-0.3.1.apk`** — əksər telefon və planşetlər üçün (kiçik, tez yüklənir). Əvvəlcə bunu yoxlayın.
-- **`Tutuqusu-0.3.1-kohne-planset.apk`** — köhnə və ya ucuz planşetlər üçün. Birinci fayl "paket etibarsızdır" desə, bunu yükləyin.
-- **`Tutuqusu-0.3.1-universal.apk`** — bütün cihazlar üçün (böyük fayl).
+**Avtomatik yenilənmə**
+- Tətbiq açılanda yeni versiyanı özü tapır, yükləyir və quraşdırma pəncərəsini açır. Faylı əl ilə yükləmək lazım deyil, yalnız "Yenilə" düyməsini basmaq kifayətdir.
 
-Dəyişikliklər:
-- APK-lar prosessor tipinə görə ayrıca yığılır, ölçü 2–3 dəfə kiçilib.
-- Köhnə cihazlarla uyğunluq üçün əlavə (v1) imza.
-- Tətbiqdaxili yenilənmə cihaza uyğun faylı özü seçir.
+**Otaqlara real giriş**
+- Qapılar açıqdır, personaj dəhlizdən keçib sinif otağına daxil olur.
+- Hər otaqda partalar, yazı lövhəsi, salamlaşan müəllim və fənnə uyğun əşyalar var: abak, qlobus, piano, ksilofon, molbertlər, kompüterlər, basketbol halqası, kitab rəfi.
+- Otağa girəndə aşağıda həmin fənnin dərsləri görünür. Birinə toxunan kimi dərs başlayır.
+- 🗺️ Xəritə: istədiyin otağı seç, personaj ora özü gedir.
 
-Tələb: Android 7.0 və ya daha yeni.
+**Kamera**
+- Kamera personajı arxadan izləyir və divarlar görüntünü bağlamır.
+- Ekranı barmaqla sürüşdürüb kameranı fırlatmaq, iki barmaqla yaxınlaşdırıb uzaqlaşdırmaq olur.
+- Joystik kameranın baxdığı istiqamətə görə işləyir.
+
+**Görüntü**
+- Kölgələr, kərpic, taxta döşəmə, kafel və ot teksturaları, səma, həyətdə gəzən şagirdlər, dalğalanan bayraq.
+
+**Yığım**
+- Yalnız yeni (64-bit) telefon və planşetlər üçün: fayl kiçikdir və tez yüklənir.

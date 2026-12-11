@@ -15,10 +15,25 @@
     background: rgba(255,255,255,.45); border: 4px solid rgba(255,255,255,.85); display: none; touch-action: none; }
   #knob { position: absolute; left: 45px; top: 45px; width: 60px; height: 60px; border-radius: 50%; background: #26A69A;
     box-shadow: 0 3px 10px rgba(0,0,0,.25); pointer-events: none; }
-  #enter { position: fixed; right: 24px; bottom: 40px; display: none; border: 0; color: #fff; font-size: 26px; font-weight: 800;
-    padding: 22px 30px; border-radius: 28px; box-shadow: 0 4px 14px rgba(0,0,0,.25); animation: pulse 1.2s infinite; }
-  @keyframes pulse { 50% { transform: scale(1.06); } }
-  #bubble { position: fixed; top: 84px; left: 50%; transform: translateX(-50%); display: none; background: #fff; color: #2E7D32;
+  #mapBtn { position: fixed; right: 18px; top: 84px; display: none; border: 0; font-size: 30px; width: 64px; height: 64px;
+    border-radius: 20px; background: rgba(255,255,255,.95); box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+  #map { position: fixed; inset: 0; display: none; background: rgba(0,0,0,.35); align-items: center; justify-content: center; }
+  #mapBox { background: #FFFDF7; border-radius: 28px; padding: 18px; width: min(560px, 92vw); max-height: 86vh; overflow: auto; box-shadow: 0 8px 30px rgba(0,0,0,.3); }
+  #mapBox h2 { margin: 4px 8px 14px; color: #00695C; font-size: 26px; }
+  #mapList { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .mapItem { border: 0; color: #fff; font-size: 20px; font-weight: 800; padding: 18px 10px; border-radius: 20px; box-shadow: 0 3px 8px rgba(0,0,0,.15); }
+  #mapClose { margin-top: 14px; width: 100%; border: 0; background: #ECEFF1; font-size: 20px; padding: 14px; border-radius: 16px; font-weight: 700; }
+  #panel { position: fixed; right: 12px; bottom: 12px; left: 200px; display: none; }
+  .phead { display: inline-block; color: #fff; font-size: 20px; font-weight: 800; padding: 8px 18px; border-radius: 16px 16px 0 0; }
+  .prow { display: flex; gap: 12px; overflow-x: auto; padding: 12px; background: rgba(255,255,255,.93); border-radius: 0 20px 20px 20px;
+    box-shadow: 0 4px 16px rgba(0,0,0,.2); }
+  .lesson { flex: 0 0 auto; min-width: 140px; border: 4px solid; background: #fff; border-radius: 22px; padding: 10px 14px;
+    display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .lesson:active { transform: scale(.96); }
+  .le { font-size: 44px; }
+  .lt { font-size: 18px; font-weight: 800; color: #37474F; }
+  @media (max-width: 640px) { #panel { left: 12px; bottom: 190px; } }
+  #bubble { position: fixed; top: 84px; z-index: 5; left: 50%; transform: translateX(-50%); display: none; background: #fff; color: #2E7D32;
     font-size: 24px; font-weight: 800; padding: 14px 22px; border-radius: 22px; box-shadow: 0 3px 12px rgba(0,0,0,.18); }
 </style>
 </head>
@@ -33,7 +48,9 @@
 </div>
 <div id="bubble"></div>
 <div id="joy"><div id="knob"></div></div>
-<button id="enter"></button>
+<button id="mapBtn" aria-label="Xəritə">🗺️</button>
+<div id="panel"></div>
+<div id="map"><div id="mapBox"><h2>🗺️ Hara gedək?</h2><div id="mapList"></div><button id="mapClose">Bağla</button></div></div>
 <script>/*BUNDLE*/</script>
 </body>
 </html>
