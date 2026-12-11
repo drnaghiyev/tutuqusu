@@ -100,7 +100,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                               child: BigTile(
                                 emoji: _faceFor(p),
                                 label: p.name,
-                                subtitle: gradeNames[p.grade],
+                                subtitle: '${p.classLabelText} sinfi',
                                 color: hexColor(
                                   p.avatar['shirt'] as String? ?? '#42A5F5',
                                 ).withValues(alpha: 0.35),
@@ -199,6 +199,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _name = TextEditingController();
   int _step = 0;
   int? _grade;
+  String _section = 'A';
 
   @override
   void dispose() {
@@ -234,6 +235,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final p = await Profiles.instance.create(
       name: _name.text.trim(),
       grade: _grade!,
+      section: _section,
       code: code,
       avatar: avatar!,
     );
@@ -265,7 +267,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
       body: SafeArea(
         child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 250),
-          child: _step == 0 ? _nameStep() : _gradeStep(),
+          child: switch (_step) {
+            0 => _nameStep(),
+            1 => _gradeStep(),
+            _ => _sectionStep(),
+          },
         ),
       ),
     );
@@ -336,18 +342,72 @@ class _RegisterScreenState extends State<RegisterScreen> {
               width: 150,
               height: 150,
               child: BigTile(
-                emoji: const ['🧸', '1️⃣', '2️⃣', '3️⃣', '4️⃣'][g.key],
+                emoji: const [
+                  '🧸',
+                  '1️⃣',
+                  '2️⃣',
+                  '3️⃣',
+                  '4️⃣',
+                  '5️⃣',
+                  '6️⃣',
+                  '7️⃣',
+                ][g.key],
                 label: g.value,
                 color: _grade == g.key
                     ? const Color(0xFF80CBC4)
                     : const Color(0xFFE0F2F1),
                 onTap: () {
-                  setState(() => _grade = g.key);
+                  setState(() {
+                    _grade = g.key;
+                    _step = 2;
+                  });
+                },
+              ),
+            ),
+        ],
+      ),
+    ],
+  );
+
+  Widget _sectionStep() => ListView(
+    key: const ValueKey(2),
+    padding: const EdgeInsets.all(16),
+    children: [
+      Text(
+        'Hansı sinifdəsən? ${gradeNames[_grade ?? 0]}',
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+      ),
+      const SizedBox(height: 16),
+      Wrap(
+        spacing: 14,
+        runSpacing: 14,
+        alignment: WrapAlignment.center,
+        children: [
+          for (final l in sectionLetters)
+            SizedBox(
+              width: 130,
+              height: 130,
+              child: BigTile(
+                emoji: '🏫',
+                label: classLabel(_grade ?? 0, l),
+                color: _section == l
+                    ? const Color(0xFF80CBC4)
+                    : const Color(0xFFE0F2F1),
+                onTap: () {
+                  setState(() => _section = l);
                   _finish();
                 },
               ),
             ),
         ],
+      ),
+      const SizedBox(height: 12),
+      Center(
+        child: TextButton(
+          onPressed: () => setState(() => _step = 1),
+          child: const Text('⬅ Geri', style: TextStyle(fontSize: 20)),
+        ),
       ),
     ],
   );

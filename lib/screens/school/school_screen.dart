@@ -64,6 +64,7 @@ class _SchoolScreenState extends State<SchoolScreen> {
       'courts': [for (final c in courts) c.toRoom(_p.grade)],
       'unlockAll': AppSettings.instance.unlockFloors,
       'npcQuestions': npcQuestions(_p.grade),
+      'className': _p.classLabelText,
     },
   ]);
 
@@ -124,6 +125,76 @@ class _SchoolScreenState extends State<SchoolScreen> {
     await _bridge.call('pause', [false]);
   }
 
+  Future<void> _pickClass() async {
+    var g = _p.grade;
+    var l = _p.section;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => AlertDialog(
+          title: const Text('🏫 Sinfini seç', textAlign: TextAlign.center),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  for (final e in gradeNames.entries)
+                    ChoiceChip(
+                      label: Text(
+                        e.value,
+                        style: const TextStyle(fontSize: 18),
+                      ),
+                      selected: g == e.key,
+                      onSelected: (_) => set(() => g = e.key),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  for (final s in sectionLetters)
+                    ChoiceChip(
+                      label: Text(s, style: const TextStyle(fontSize: 22)),
+                      selected: l == s,
+                      onSelected: (_) => set(() => l = s),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                classLabel(g, l),
+                style: const TextStyle(
+                  fontSize: 30,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Ləğv et'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Yadda saxla'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    _p.grade = g;
+    _p.section = l;
+    await Profiles.instance.update(_p);
+    _enter();
+  }
+
   void _menu() {
     showModalBottomSheet<void>(
       context: context,
@@ -132,6 +203,17 @@ class _SchoolScreenState extends State<SchoolScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            ListTile(
+              leading: const Text('🏫', style: TextStyle(fontSize: 30)),
+              title: Text(
+                'Sinfim: ${_p.classLabelText}',
+                style: const TextStyle(fontSize: 20),
+              ),
+              onTap: () async {
+                Navigator.pop(ctx);
+                await _pickClass();
+              },
+            ),
             ListTile(
               leading: const Text('🧍', style: TextStyle(fontSize: 30)),
               title: const Text(

@@ -204,8 +204,13 @@ export function buildSchool(floorDefs, schoolName, courtDefs = []) {
   // Dəhliz döşəməsi
   const tileMat = new THREE.MeshStandardMaterial({ map: T.tileTexture(), roughness: 0.6 });
   tileMat.map.repeat.set(2, corridorLen / 3);
-  plane(L.halfW * 2, corridorLen, 0, (L.front + back) / 2, tileMat, 0.02);
-  const rug = plane(1.6, corridorLen - 2, 0, (L.front + back) / 2, mat('#E57373', { roughness: 1 }), 0.025);
+  const zS = back + L.stair; // pilləkən zalının ön sərhədi
+  if (fi > 0) {
+    // Sağ yarıda aşağı düşən pilləkən var: döşəmə orada kəsilir
+    plane(L.halfW * 2, L.front - zS, 0, (L.front + zS) / 2, tileMat, 0.02);
+    plane(L.halfW, L.stair, -L.halfW / 2, back + L.stair / 2, tileMat, 0.02);
+  } else plane(L.halfW * 2, corridorLen, 0, (L.front + back) / 2, tileMat, 0.02);
+  const rug = plane(1.6, L.front - 1 - zS, 0, (L.front - 1 + zS) / 2, mat('#E57373', { roughness: 1 }), 0.025);
   rug.receiveShadow = true;
 
   // ---------- Otaqlar ----------
@@ -333,6 +338,13 @@ export function buildSchool(floorDefs, schoolName, courtDefs = []) {
     });
   });
 
+  // Bu mərtəbədə otaq olmayan yerlər: düz dəhliz divarı (boşluq görünməsin)
+  for (let i = roomDefs.length; i < perSide * 2; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const zc = L.front - 1 - L.roomW / 2 - Math.floor(i / 2) * L.roomW;
+    box(0.3, L.wallH, L.roomW, side * (L.halfW + 0.15), L.wallH / 2, zc, innerMat, { wall: true });
+  }
+
   // ---------- Dəhliz bəzəkləri: şkaflar, bitkilər ----------
   for (let k = 0; k < perSide; k++) {
     for (const s of [-1, 1]) {
@@ -375,7 +387,22 @@ export function buildSchool(floorDefs, schoolName, courtDefs = []) {
   };
   const lights = [];
   // Dəhliz
-  ceiling(L.halfW * 2, corridorLen, 0, (L.front + back) / 2);
+  if (fi < nF - 1) {
+    // Yuxarı qalxan pilləkənin üstü açıqdır: tavan bir mərtəbə yuxarıdadır
+    ceiling(L.halfW * 2, L.front - zS, 0, (L.front + zS) / 2);
+    ceiling(L.halfW, L.stair, L.halfW / 2, back + L.stair / 2);
+    const shaftMat = mat('#ECEFF1', { roughness: 0.95 });
+    const yS = L.wallH + FH / 2;
+    box(0.2, FH, L.stair, -L.halfW + 0.1, yS, back + L.stair / 2, shaftMat, { collide: false, shadow: false });
+    box(0.12, FH, L.stair, 0, yS, back + L.stair / 2, shaftMat, { collide: false, shadow: false });
+    box(L.halfW, FH, 0.2, -L.halfW / 2, yS, back + 0.1, shaftMat, { collide: false, shadow: false });
+    box(L.halfW, FH, 0.2, -L.halfW / 2, yS, zS, shaftMat, { collide: false, shadow: false });
+    const top = new THREE.Mesh(new THREE.PlaneGeometry(L.halfW, L.stair), shaftMat);
+    top.rotation.x = Math.PI / 2;
+    top.position.set(-L.halfW / 2, L.wallH + FH - 0.01, back + L.stair / 2);
+    group.add(top);
+    lamp(-L.halfW / 2, back + L.stair / 2);
+  } else ceiling(L.halfW * 2, corridorLen, 0, (L.front + back) / 2);
   for (let z = L.front - 2.5; z > back + 1; z -= 3.5) lamp(0, z, true);
   lights.push({ x: 0, z: (L.front + back) / 2, corridor: true });
   // Otaqlar: hər otaqda 2 sıra x 3 lampa
@@ -410,10 +437,26 @@ export function buildSchool(floorDefs, schoolName, courtDefs = []) {
         }
       }
       if (fi > 0) {
-        const pit = new THREE.Mesh(new THREE.PlaneGeometry(L.halfW - 0.4, L.stair - 1.2), mat('#37474F'));
-        pit.rotation.x = -Math.PI / 2;
-        pit.position.set(L.halfW / 2, 0.03, back + (L.stair - 0.4) / 2 + 0.2);
-        group.add(pit);
+        // Aşağı düşən pilləkən (sağ yarı)
+        const n = 10;
+        const sh = FH / n;
+        for (let k = 0; k < n; k++) {
+          const topY = -(k + 1) * sh;
+          const h = FH + topY;
+          if (h > 0.02) box(L.halfW - 0.3, h, 0.42, L.halfW / 2 + 0.1, -FH + h / 2, z0s - 0.8 - k * 0.42, stairMat, { collide: false });
+        }
+        const pitMat = mat('#CFD8DC', { roughness: 0.95 });
+        box(0.2, FH, L.stair, L.halfW - 0.1, -FH / 2, back + L.stair / 2, pitMat, { collide: false, shadow: false });
+        box(0.12, FH, L.stair, 0, -FH / 2, back + L.stair / 2, pitMat, { collide: false, shadow: false });
+        box(L.halfW, FH, 0.2, L.halfW / 2, -FH / 2, back + 0.1, pitMat, { collide: false, shadow: false });
+        const dn = sprite('⬇️ Aşağı', { w: 480, h: 150, bg: '#455A64', fg: '#FFFFFF', font: 60 }, 1.6);
+        dn.position.set(L.halfW / 2, 1.9, z0s - 0.4);
+        group.add(dn);
+      }
+      if (fi < nF - 1) {
+        const up = sprite('⬆️ Yuxarı', { w: 480, h: 150, bg: '#2E7D32', fg: '#FFFFFF', font: 60 }, 1.6);
+        up.position.set(-L.halfW / 2, 1.9, z0s - 0.4);
+        group.add(up);
       }
       box(0.08, 1.0, L.stair - 1, 0, 0.5, back + L.stair / 2, railMat, { collide: false });
       const sg = sprite(`🪜 ${fi + 1}-ci mərtəbə`, { w: 720, h: 160, bg: '#455A64', fg: '#FFFFFF', font: 60 }, 2.8);

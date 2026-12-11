@@ -50,6 +50,7 @@ jobs:
           # GitHub Secret varsa səslər ElevenLabs ilə yaradılır (açar APK-ya düşmür)
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           ELEVENLABS_VOICE_ID: ${{ vars.ELEVENLABS_VOICE_ID }}
+          ELEVENLABS_KID_VOICE_ID: ${{ vars.ELEVENLABS_KID_VOICE_ID }}
         run: |
           pip install edge-tts
           mkdir -p build

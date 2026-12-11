@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { animateAvatar, buildAvatar, resetWave, waveAvatar } from './avatar.js';
+import { animateAvatar, buildAvatar, resetWave, stopTalk, talkAvatar, waveAvatar } from './avatar.js';
 import { labelTexture, skyTexture } from './textures.js';
 import { buildSchool, LAYOUT } from './world.js';
 
@@ -226,7 +226,7 @@ function enterSchool(data) {
   flying.clear();
   actState = '';
   $('panel').style.display = 'none';
-  $('name').textContent = playerName;
+  $('name').textContent = data.className ? `${playerName} · ${data.className}` : playerName;
   setStars(data.stars || 0);
   setupNpcs(data);
   buildMap();
@@ -289,6 +289,39 @@ function changeFloor(i, after) {
 }
 const L_STAIR_X = 0.9;
 
+// ---------- Pilləkənlə ayaqla qalxmaq / düşmək ----------
+// Sol yarı yuxarı qalxır, sağ yarı (2-ci mərtəbədən) aşağı düşür.
+let stairBlock = 0;
+function stairStep(dt) {
+  if (fading || !school) return;
+  const p = avatar.position;
+  const base = curFloor * school.FH;
+  const z0 = school.stairZ - 0.59;
+  let y = base;
+  if (p.z < z0 && p.z > school.back && Math.abs(p.x) < LAYOUT.halfW) {
+    const k = Math.min(10, Math.floor((z0 - p.z) / 0.42) + 1);
+    const top = p.z < school.back + 0.9;
+    if (p.x < -0.15 && curFloor < school.floors.length - 1) {
+      y = base + k * (LAYOUT.wallH / 10);
+      if (top) climbTo(curFloor + 1);
+    } else if (p.x > 0.15 && curFloor > 0) {
+      y = base - k * (school.FH / 10);
+      if (top) climbTo(curFloor - 1);
+    }
+  }
+  p.y += (y - p.y) * Math.min(1, dt * 14);
+}
+function climbTo(i) {
+  if (floorLocked(i)) {
+    if (performance.now() - stairBlock > 2500) changeFloor(i); // qıfıl mesajı
+    stairBlock = performance.now();
+    avatar.position.z = school.back + 2.2; // geri qayıt
+    path = [];
+    return;
+  }
+  changeFloor(i);
+}
+
 // ---------- Toqquşma ----------
 function blocked(x, z) {
   for (const c of school.floors[curFloor].colliders) {
@@ -325,7 +358,7 @@ function placeCamera(dt, snap = false) {
   const baseDist = inside ? Math.min(cam.wantDist, 5) : cam.wantDist;
   const pitch = inside ? Math.min(cam.pitch, 0.36) : cam.pitch;
   const fy = curFloor * school.FH;
-  camTarget.set(p.x, fy + 1.3, p.z);
+  camTarget.set(p.x, p.y + 1.3, p.z);
   // Divar kameranı bağlamasın: hədəfdən kameraya şüa
   const dir = new THREE.Vector3(
     Math.sin(cam.yaw) * Math.cos(pitch),
@@ -339,7 +372,13 @@ function placeCamera(dt, snap = false) {
   cam.dist += (d - cam.dist) * (snap ? 1 : Math.min(1, d < cam.dist ? dt * 18 : dt * 4));
   const want = camTarget.clone().addScaledVector(dir, cam.dist);
   // Kamera tavandan yuxarı çıxmasın (bina sərhədində də)
-  if (inside || want.z < LAYOUT.front + 0.3) want.y = Math.min(want.y, fy + LAYOUT.wallH - 0.25);
+  const onUp = p.z < school.stairZ && p.x < 0 && curFloor < school.floors.length - 1 && p.y > fy + 0.3;
+  if (onUp) {
+    // Pilləkən boşluğunda: kamera da boşluğun içində qalır
+    want.z = Math.min(want.z, school.stairZ - 0.3);
+    want.x = Math.max(-LAYOUT.halfW + 0.3, Math.min(-0.3, want.x));
+    want.y = Math.min(Math.max(want.y, p.y + 1.2), fy + LAYOUT.wallH + school.FH - 0.3);
+  } else if (inside || want.z < LAYOUT.front + 0.3) want.y = Math.min(want.y, fy + LAYOUT.wallH - 0.25);
   if (snap) camera.position.copy(want);
   else camera.position.lerp(want, Math.min(1, dt * 12));
   camera.lookAt(camTarget);
@@ -417,6 +456,7 @@ function updateSchool(dt, t) {
   if (sitting) sitPose(avatar);
   else animateAvatar(avatar, dt, mv.mag * (running ? 1.7 : 1), t);
   if (held) holdPose(avatar);
+  stairStep(dt);
   updateBalls(dt, mv);
   updateActions();
   cullFar();
@@ -439,7 +479,13 @@ function updateSchool(dt, t) {
   for (const r of school.floors[curFloor].rooms) {
     animateAvatar(r.teacher, dt, 0, t + r.zc);
     if (r.waveUntil && t < r.waveUntil) waveAvatar(r.teacher, t);
-    else resetWave(r.teacher);
+    else if (r.waveUntil && t < r.waveUntil + 3) {
+      resetWave(r.teacher);
+      talkAvatar(r.teacher, t);
+    } else {
+      resetWave(r.teacher);
+      stopTalk(r.teacher);
+    }
   }
 
   // Maskot
@@ -478,6 +524,8 @@ let allNpcs = [];
 let talk = null; // { npc, q, tries, done }
 let talkCooldown = 0;
 let lastQ = -1;
+let talkSpr = null;
+let chatSayAt = 0;
 const walkerLooks = [
   { hair: 'buns', hairColor: '#5D4037', shirt: '#26A69A', pants: '#37474F', shoes: '#FFFFFF' },
   { hair: 'short', hairColor: '#212121', shirt: '#5C6BC0', pants: '#455A64', shoes: '#EF5350', skin: '#E0AC69', accessory: 'glasses' },
@@ -491,6 +539,7 @@ const nowS = () => performance.now() / 1000;
 function setupNpcs(data) {
   npcQs = (data.npcQuestions || []).filter((q) => q.options && q.options.length >= 2);
   closeTalk();
+  talkSpr = null; // köhnə səhnə ilə getdi
   talkCooldown = 0;
   for (const n of school.npcs) n.userData.floor = 0;
   school.walkers = [];
@@ -520,13 +569,13 @@ function chatSprite(u) {
   }
   return u.chat;
 }
-function setChatText(spr, text, bg) {
+function setChatText(spr, text, bg, sc = 4.4) {
+  spr.scale.set(sc, (sc * 150) / 720, 1);
   if (spr.userData.text === text) return;
   spr.userData.text = text;
   if (spr.material.map) spr.material.map.dispose();
   spr.material.map = labelTexture(text, { w: 720, h: 150, bg, fg: '#263238', font: 50, radius: 40 });
   spr.material.needsUpdate = true;
-  spr.scale.set(4.4, (4.4 * 150) / 720, 1);
 }
 const short = (s, n = 34) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
@@ -564,13 +613,17 @@ function updateNpcs(dt, t) {
     if (u.floor !== curFloor) continue;
     if (talk && talk.npc === n) {
       face(n, p.x, p.z, dt);
+      animateAvatar(n, dt, 0, t);
       if (u.waveUntil && t < u.waveUntil) waveAvatar(n, t);
       else {
         resetWave(n);
-        animateAvatar(n, dt, 0, t);
+        if (t < talk.speakUntil) talkAvatar(n, t);
+        else stopTalk(n);
       }
+      if (talkSpr) talkSpr.position.set(n.position.x, n.position.y + (u.indoor ? curFloor * school.FH : 0) + 2.35, n.position.z);
       continue;
     }
+    if (u.talking) stopTalk(n);
     if (u.waveUntil && t > u.waveUntil) {
       resetWave(n);
       u.waveUntil = 0;
@@ -603,12 +656,19 @@ function updateNpcs(dt, t) {
     face(n, mate.position.x, mate.position.z, dt);
     if (!u.chatting) {
       u.chatting = true;
+      u.said = false;
       u.chatStart = t;
       u.q = npcQs.length ? npcQs[Math.floor(Math.random() * npcQs.length)] : null;
       u.wait = 7 + Math.random() * 3;
     }
     u.wait -= dt;
     const dist = Math.hypot(n.position.x - p.x, n.position.z - p.z);
+    // Yaxındadırsa, sualı uşaq səsi ilə eşidirsən
+    if (u.q && !u.said && dist < 8 && !talk && t > chatSayAt) {
+      u.said = true;
+      chatSayAt = t + 12;
+      send({ type: 'say', ids: [u.q.audio] });
+    }
     const spr = chatSprite(u);
     const phase = Math.floor((t - u.chatStart) / 2.4) % 2; // 0: sual, 1: cavab
     if (u.q && dist < 14 && !talk) {
@@ -617,6 +677,7 @@ function updateNpcs(dt, t) {
       else setChatText(spr, '❓ ' + short(u.q.q), '#FFFFFF');
       spr.position.set(speaker.position.x, speaker.position.y + 2.35, speaker.position.z);
       spr.visible = true;
+      talkAvatar(speaker, t, u.pair);
     } else spr.visible = false;
     if (u.wait <= 0) {
       u.chatting = false;
@@ -651,7 +712,14 @@ function openTalk(n, t) {
   if (i === lastQ && npcQs.length > 1) i = (i + 1) % npcQs.length;
   lastQ = i;
   const q = npcQs[i];
-  talk = { npc: n, q, tries: 0, done: false };
+  talk = { npc: n, q, tries: 0, done: false, speakUntil: t + 4 };
+  if (!talkSpr) {
+    talkSpr = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false }));
+    talkSpr.renderOrder = 11;
+    scene.add(talkSpr);
+  }
+  setChatText(talkSpr, '❓ ' + short(q.q, 40), '#FFF8E1', 2.4);
+  talkSpr.visible = true;
   n.userData.waveUntil = t + 1.2;
   for (const m of allNpcs) if (m.userData.chat) m.userData.chat.visible = false;
   path = [];
@@ -672,7 +740,7 @@ function openTalk(n, t) {
     box.appendChild(b);
   }
   $('talk').style.display = 'block';
-  send({ type: 'say', ids: ['npc_hi', q.audio] });
+  send({ type: 'say', ids: ['kid_hi', q.audio] });
 }
 
 function answerTalk(k, btn) {
@@ -681,7 +749,9 @@ function answerTalk(k, btn) {
   if (k === q.correct) {
     talk.done = true;
     btn.classList.add('ok');
-    talk.npc.userData.waveUntil = nowS() + 2;
+    talk.npc.userData.waveUntil = nowS() + 1.2;
+    talk.speakUntil = nowS() + 3;
+    setChatText(talkSpr, '⭐ Afərin, düzdür!', '#E8F5E9', 2.4);
     send({ type: 'npc', correct: true });
     bubble('⭐ Afərin! Düz cavab!');
     setTimeout(() => closeTalk(12), 1400);
@@ -689,6 +759,8 @@ function answerTalk(k, btn) {
     btn.classList.add('bad');
     btn.disabled = true;
     talk.tries++;
+    talk.speakUntil = nowS() + 2;
+    setChatText(talkSpr, '🤔 Yox, bir də fikirləş', '#FFEBEE', 2.4);
     send({ type: 'npc', correct: false });
     if (talk.tries >= 2) {
       talk.done = true;
@@ -702,6 +774,7 @@ function answerTalk(k, btn) {
 function closeTalk(cool = 8) {
   const el = $('talk');
   if (el) el.style.display = 'none';
+  if (talkSpr) talkSpr.visible = false;
   if (talk) {
     talk.npc.userData.quietUntil = nowS() + 45;
     talkCooldown = nowS() + cool;
@@ -1252,6 +1325,7 @@ window.game = {
     tap,
     cam,
     calls: () => renderer.info.render.calls,
+    y: () => avatar.position.y,
     teleport: (x, z) => avatar.position.set(x, curFloor * school.FH, z),
     talk: () => talk && { q: talk.q.q, npc: allNpcs.indexOf(talk.npc) },
     npcs: () => allNpcs.map((n) => ({ x: n.position.x, z: n.position.z, f: n.userData.floor, v: n.visible, chat: !!n.userData.chatting })),

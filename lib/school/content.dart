@@ -522,6 +522,7 @@ List<Phrase> schoolPhrases() => [
   npcHi,
   npcRight,
   npcWrong,
+  for (final q in _npcPool(7)) kidAsk(q),
   qNext,
   qOdd,
   qRepeat,
@@ -736,25 +737,25 @@ const bioQuestions = [
 ];
 
 // ---------- Həyətdəki və dəhlizdəki uşaqların sualları ----------
-const npcHi = Phrase('npc_hi', 'Salam! Sənə bir sual verim?');
-const npcRight = Phrase('npc_right', 'Düzdür! Afərin sənə!');
-const npcWrong = Phrase('npc_wrong', 'Yox, bir də fikirləş.');
+// Şagird personajların səsi: uşaq səsi
+const npcHi = Phrase('kid_hi', 'Salam! Sənə bir sual verim?', voice: 'kid');
+const npcRight = Phrase('kid_right', 'Düzdür! Afərin sənə!', voice: 'kid');
+const npcWrong = Phrase('kid_wrong', 'Yox, bir də fikirləş.', voice: 'kid');
+Phrase kidAsk(LifeQ q) => Phrase('kid_${q.id}', q.question, voice: 'kid');
+List<LifeQ> _npcPool(int grade) => [
+  ...lifeQuestions.where((q) => q.minGrade <= grade),
+  if (grade >= 5) ...geoQuestions.where((q) => q.minGrade <= grade),
+  if (grade >= 5) ...bioQuestions.where((q) => q.minGrade <= grade),
+];
 
 /// 3D-dəki uşaqlar üçün suallar: sinfə uyğun, yazı və ya emoji cavablı.
-List<Map<String, Object>> npcQuestions(int grade) {
-  final pool = [
-    ...lifeQuestions.where((q) => q.minGrade <= grade),
-    if (grade >= 5) ...geoQuestions.where((q) => q.minGrade <= grade),
-    if (grade >= 5) ...bioQuestions.where((q) => q.minGrade <= grade),
-  ];
-  return [
-    for (final q in pool)
-      {
-        'q': q.question,
-        'visual': q.visual ?? '',
-        'options': q.options,
-        'correct': q.correct,
-        'audio': q.phrase.id,
-      },
-  ];
-}
+List<Map<String, Object>> npcQuestions(int grade) => [
+  for (final q in _npcPool(grade))
+    {
+      'q': q.question,
+      'visual': q.visual ?? '',
+      'options': q.options,
+      'correct': q.correct,
+      'audio': kidAsk(q).id,
+    },
+];

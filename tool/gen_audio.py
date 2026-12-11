@@ -26,12 +26,16 @@ import edge_tts
 VOICES = {"az": "az-AZ-BanuNeural", "en": "en-US-AnaNeural"}
 ELEVEN_KEY = os.environ.get("ELEVENLABS_API_KEY", "").strip()
 ELEVEN_VOICE = os.environ.get("ELEVENLABS_VOICE_ID", "").strip()
+# Şagird personajlar üçün uşaq səsi (ElevenLabs səs kitabxanasından). Yoxdursa edge-tts ilə incə səs.
+ELEVEN_KID_VOICE = os.environ.get("ELEVENLABS_KID_VOICE_ID", "").strip()
 ELEVEN_MODEL = os.environ.get("ELEVENLABS_MODEL", "eleven_v3")
 ELEVEN_BUDGET = int(os.environ.get("ELEVEN_BUDGET", "8000"))
 
 
 def digest(item) -> str:
-    return hashlib.sha1(f"{item['text']}|{item['slow']}|{item.get('lang', 'az')}".encode()).hexdigest()[:12]
+    v = item.get("voice", "adult")
+    key = f"{item['text']}|{item['slow']}|{item.get('lang', 'az')}" + ("" if v == "adult" else f"|{v}")
+    return hashlib.sha1(key.encode()).hexdigest()[:12]
 
 
 def priority(item) -> int:
@@ -80,7 +84,7 @@ class Eleven:
         }).encode()
         try:
             req = urllib.request.Request(
-                f"https://api.elevenlabs.io/v1/text-to-speech/{self._voice()}?output_format=mp3_44100_64",
+                f"https://api.elevenlabs.io/v1/text-to-speech/{ELEVEN_KID_VOICE if item.get('voice') == 'kid' else self._voice()}?output_format=mp3_44100_64",
                 data=body,
                 method="POST",
                 headers={"xi-api-key": ELEVEN_KEY, "Content-Type": "application/json", "Accept": "audio/mpeg"},
@@ -106,6 +110,9 @@ async def edge(item, path: pathlib.Path, sem) -> bool:
     rate = "-35%" if item["slow"] else "-10%"
     lang = item.get("lang", "az")
     pitch = "+8Hz" if lang == "az" else "+0Hz"
+    if item.get("voice") == "kid":
+        # Uşaq səsi: daha incə və bir az cəld
+        pitch, rate = "+60Hz", ("-20%" if item["slow"] else "+4%")
     async with sem:
         for attempt in range(4):
             try:
@@ -144,6 +151,8 @@ async def main():
         order = sorted(phrases, key=priority)
         for item in order:
             if item.get("lang", "az") != "az" or not eleven.on:
+                continue
+            if item.get("voice") == "kid" and not ELEVEN_KID_VOICE:
                 continue
             m = manifest.get(item["id"])
             path = out / f"{item['id']}.mp3"

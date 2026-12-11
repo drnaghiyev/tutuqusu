@@ -8,7 +8,13 @@ import '../school/content.dart';
 import 'words.dart';
 
 class Phrase {
-  const Phrase(this.id, this.text, {this.slow = false, this.lang = 'az'});
+  const Phrase(
+    this.id,
+    this.text, {
+    this.slow = false,
+    this.lang = 'az',
+    this.voice = 'adult',
+  });
 
   /// Fayl adı: `assets/audio/<id>.mp3`
   final String id;
@@ -20,11 +26,15 @@ class Phrase {
   /// 'az' və ya 'en' (ingilis dili dərsləri)
   final String lang;
 
+  /// 'adult' (müəllim, diktor) və ya 'kid' (şagird personajlar).
+  final String voice;
+
   Map<String, Object> toJson() => {
     'id': id,
     'text': text,
     'slow': slow,
     'lang': lang,
+    if (voice != 'adult') 'voice': voice,
   };
 }
 

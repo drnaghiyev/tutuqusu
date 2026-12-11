@@ -234,3 +234,25 @@ export function waveAvatar(avatar, t) {
 export function resetWave(avatar) {
   avatar.userData.arms[1].rotation.z = 0.08;
 }
+
+/** Danışarkən əl hərəkətləri (izah edən kimi). Hər kadrda animateAvatar-dan sonra çağırılır. */
+export function talkAvatar(avatar, t, k = 0) {
+  const u = avatar.userData;
+  u.talking = true;
+  const a = t * 3.1 + k;
+  u.arms[0].rotation.x = -0.55 - Math.sin(a) * 0.35;
+  u.arms[1].rotation.x = -0.45 - Math.sin(a * 1.3 + 1.2) * 0.4;
+  u.arms[0].rotation.z = -0.25 - Math.max(0, Math.sin(a * 0.7)) * 0.3;
+  u.arms[1].rotation.z = 0.25 + Math.max(0, Math.sin(a * 0.8 + 2)) * 0.3;
+  u.head.rotation.x = Math.sin(a * 1.7) * 0.06;
+}
+
+/** Danışıq hərəkətindən sonra qolları normala qaytar. */
+export function stopTalk(avatar) {
+  const u = avatar.userData;
+  if (!u.talking) return;
+  u.talking = false;
+  u.arms[0].rotation.z = -0.08;
+  u.arms[1].rotation.z = 0.08;
+  u.head.rotation.x = 0;
+}

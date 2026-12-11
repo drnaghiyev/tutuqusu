@@ -16,6 +16,13 @@ const gradeNames = {
   7: 'VII sinif',
 };
 
+/// Sinif hərfləri (4A, 4B ...).
+const sectionLetters = ['A', 'B', 'C', 'Ç', 'D', 'E'];
+
+/// Qısa sinif adı: "4A", hazırlıq üçün "Hazırlıq A".
+String classLabel(int grade, String section) =>
+    grade == 0 ? 'Hazırlıq $section' : '$grade$section';
+
 /// Şagird profili. Bütün məlumat yalnız telefonda saxlanılır.
 class Profile {
   Profile({
@@ -24,12 +31,18 @@ class Profile {
     required this.grade,
     required this.code,
     required this.avatar,
+    this.section = 'A',
     this.position,
   });
 
   final String id;
   String name;
   int grade;
+
+  /// Sinif hərfi: A, B, C ...
+  String section;
+
+  String get classLabelText => classLabel(grade, section);
 
   /// 4 rəqəmli giriş kodu
   String code;
@@ -44,6 +57,7 @@ class Profile {
     'id': id,
     'name': name,
     'grade': grade,
+    'section': section,
     'code': code,
     'avatar': avatar,
     'position': position,
@@ -53,6 +67,7 @@ class Profile {
     id: j['id'] as String,
     name: j['name'] as String,
     grade: (j['grade'] as num).toInt(),
+    section: j['section'] as String? ?? 'A',
     code: j['code'] as String,
     avatar: Map<String, dynamic>.from(j['avatar'] as Map),
     position: j['position'] == null
@@ -105,6 +120,7 @@ class Profiles extends ChangeNotifier {
     required int grade,
     required String code,
     required Map<String, dynamic> avatar,
+    String section = 'A',
   }) async {
     final id =
         '${DateTime.now().millisecondsSinceEpoch}${Random().nextInt(999)}';
@@ -112,6 +128,7 @@ class Profiles extends ChangeNotifier {
       id: id,
       name: name,
       grade: grade,
+      section: section,
       code: code,
       avatar: avatar,
     );
