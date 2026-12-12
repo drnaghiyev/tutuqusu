@@ -4,7 +4,7 @@ library;
 
 import '../data/phrases.dart';
 import 'arena_content.dart';
-import 'class_lesson.dart';
+import 'class_phrases.dart';
 
 // ---------- Rəqəmlər ----------
 const _ones = [

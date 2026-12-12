@@ -2,7 +2,6 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../data/phrases.dart';
 import 'arena_content.dart';
 import 'content.dart';
 import 'lessons.dart';
@@ -11,55 +10,7 @@ import 'quiz.dart';
 /// Məktəb günü: cədvəl üzrə dərslər, zənglər, tənəffüs, yeməkxana, ev tapşırığı.
 /// Dərslər uşağın öz sinfində keçir; hər dərsdə 20 sual, sinfə uyğun.
 
-// ---------- Səslər ----------
-// Müəllimlər: qadın (adult) və kişi (male) səsi
-Phrase _t(String id, String text, bool male) =>
-    Phrase(male ? '${id}_m' : id, text, voice: male ? 'male' : 'adult');
-Phrase tHello(bool m) =>
-    _t('t_hello', 'Salam, uşaqlar! Yerinizə oturun, dərsə başlayaq.', m);
-Phrase tWho(bool m) => _t('t_who', 'Kim cavab verər?', m);
-Phrase tYou(bool m) => _t('t_you', 'İndi sən cavab ver!', m);
-Phrase tGood(bool m) => _t('t_good', 'Afərin, düzdür!', m);
-Phrase tTry(bool m) => _t('t_try', 'Bir də fikirləş.', m);
-Phrase tEnd(bool m) => _t('t_end', 'Dərs bitdi. Hamınız sağ olun!', m);
-Phrase tHomework(bool m) =>
-    _t('t_homework', 'Bu gün ev tapşırığınız var. Evdə mütləq edin!', m);
-Phrase tPe(bool m) =>
-    _t('t_pe', 'İdman dərsinə xoş gəldiniz! Gəlin hərəkət edək.', m);
-const tBell = Phrase('t_bell', 'Zəng vuruldu! Hamı sinfə!');
-const tBreak = Phrase('t_break', 'Tənəffüs! Dincəlin, oynayın.');
-const tLunch = Phrase(
-  't_lunch',
-  'Böyük tənəffüs! Yeməkxanaya gedək, nahar edək.',
-);
-const tDayEnd = Phrase('t_dayend', 'Dərslər bitdi. Evə gedə bilərsən!');
-const tEat = Phrase('t_eat', 'Nuş olsun!');
-// Şagirdlər: oğlan (boy) və qız (girl) səsi
-Phrase kidMe(bool boy) => Phrase(
-  boy ? 'kidb_me' : 'kid_me',
-  'Mən deyim!',
-  voice: boy ? 'boy' : 'kid',
-);
-
-List<Phrase> classPhrases() => [
-  for (final m in [false, true]) ...[
-    tHello(m),
-    tWho(m),
-    tYou(m),
-    tGood(m),
-    tTry(m),
-    tEnd(m),
-    tHomework(m),
-    tPe(m),
-  ],
-  tBell,
-  tBreak,
-  tLunch,
-  tDayEnd,
-  tEat,
-  kidMe(false),
-  kidMe(true),
-];
+export 'class_phrases.dart';
 
 final _r = Random();
 
