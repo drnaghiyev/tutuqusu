@@ -87,6 +87,7 @@ List<Phrase> classPhrases() => [
     for (final n in mateNames.keys) tCall(n, m),
     for (final n in mateNames.keys) tBoardCall(n, m),
   ],
+  const Phrase('friend_request', 'Sənə dostluq dəvəti gəldi. Yalnız tanıdığın dostları qəbul et.'),
   tBell,
   tBreak,
   tLunch,
