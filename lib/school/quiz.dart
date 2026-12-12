@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/phrases.dart';
 import '../services/progress.dart';
+import '../services/settings.dart';
 import '../services/speech.dart';
 import '../widgets/common.dart';
 
@@ -22,6 +23,7 @@ class QuizQuestion {
     required this.options,
     required this.correct,
     this.audio = const [],
+    this.listenOnly = false,
     this.visual,
     this.visualSize = 64,
   });
@@ -31,6 +33,7 @@ class QuizQuestion {
 
   /// Sualın səsi (ardıcıl ifadələr)
   final List<Phrase> audio;
+  final bool listenOnly;
 
   /// Sualın altında böyük şəkil (emoji sırası, məsələn "🍎🍎🍎")
   final String? visual;
@@ -105,6 +108,10 @@ class _QuizScreenState extends State<QuizScreen> {
       _ask();
     } else {
       setState(() => _wrong.add(i));
+      if (_q.listenOnly) {
+        await _ask();
+        return;
+      }
       final ph = _q.options[i].phrase;
       await Speech.instance.playAll([?ph, Phrases.lookAgain]);
     }
@@ -216,7 +223,9 @@ class _QuizScreenState extends State<QuizScreen> {
                 children: [
                   Flexible(
                     child: Text(
-                      _q.prompt,
+                      _q.listenOnly && !AppSettings.instance.soundOn
+                          ? _q.audio.first.text
+                          : _q.prompt,
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         fontSize: 30,
@@ -231,7 +240,8 @@ class _QuizScreenState extends State<QuizScreen> {
                         Icons.volume_up_rounded,
                         color: Color(0xFF00897B),
                       ),
-                      onPressed: _ask,
+                      tooltip: 'Yenidən dinlə',
+                      onPressed: _busy ? null : _ask,
                     ),
                 ],
               ),
