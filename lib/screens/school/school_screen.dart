@@ -200,11 +200,12 @@ class _SchoolScreenState extends State<SchoolScreen> {
         await Speech.instance.enqueue([
           for (final id in ids)
             if (_ph(id, male) != null) _ph(id, male)!,
-        ]);
+        ], force: m['sid'] != null || m['lesson'] == true);
         if (m['sid'] != null) await _bridge.call('sayDone', [m['sid']]);
       case 'mateAnswer':
         await Speech.instance.enqueue(
           mateSays('${m['text']}', m['boy'] == true),
+          force: true,
         );
         if (m['sid'] != null) await _bridge.call('sayDone', [m['sid']]);
       case 'ask':
