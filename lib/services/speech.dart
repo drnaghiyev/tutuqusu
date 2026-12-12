@@ -83,6 +83,28 @@ class Speech {
     }
   }
 
+  Future<void> _chain = Future.value();
+  int _queued = 0;
+
+  /// Oyun üçün: ifadələri növbəyə qoyur, əvvəlki səsi kəsmir.
+  /// Növbə çox uzananda (3-dən çox) yenisi atılır ki, səs gecikməsin.
+  Future<void> enqueue(List<Phrase> phrases, {bool force = false}) {
+    if (!AppSettings.instance.soundOn || phrases.isEmpty) {
+      return Future.value();
+    }
+    if (_queued >= 3 && !force) return _chain;
+    _queued++;
+    final my = _token;
+    final f = _chain.then((_) async {
+      for (final p in phrases) {
+        if (my != _token) return;
+        await _playOne(p);
+      }
+    });
+    _chain = f.catchError((_) {}).whenComplete(() => _queued--);
+    return _chain;
+  }
+
   Future<void> _playOne(Phrase p) async {
     final s = AppSettings.instance;
     Source? src;

@@ -13,6 +13,24 @@ const send = (msg) => {
     window.FlutterBridge?.postMessage(JSON.stringify(msg));
   } catch (_) {}
 };
+// Səs bitənə qədər gözləmək: Flutter səsi çalıb qurtaranda sayDone(sid) çağırır
+let sayId = 0;
+const sayWaits = new Map();
+function sayWait(ids) {
+  const sid = ++sayId;
+  send({ type: 'say', ids, sid });
+  if (!window.FlutterBridge) return Promise.resolve();
+  return new Promise((res) => {
+    sayWaits.set(sid, res);
+    setTimeout(() => sayDone(sid), 15000);
+  });
+}
+function sayDone(sid) {
+  const r = sayWaits.get(sid);
+  if (!r) return;
+  sayWaits.delete(sid);
+  r();
+}
 const $ = (id) => document.getElementById(id);
 
 // ================= Renderer =================
@@ -1187,10 +1205,11 @@ function tId(id) {
   const l = curLesson();
   return l && l.male ? `${id}_m` : id;
 }
-function teacherSay(ids, sec) {
-  if (ids.length) send({ type: 'say', ids });
-  homeRoom.talkUntil = nowS() + sec;
-  return wait(sec * 1000);
+async function teacherSay(ids, sec) {
+  // Müəllim cümləsini sona qədər deyir, sonra dərs davam edir
+  homeRoom.talkUntil = nowS() + 30;
+  await Promise.all([wait(sec * 1000), ids.length ? sayWait(ids) : null]);
+  homeRoom.talkUntil = 0;
 }
 
 function syncMusic() {
@@ -1264,8 +1283,7 @@ async function runLesson(tok) {
       if (!alive()) return;
       const m = mates[Math.floor(Math.random() * mates.length)];
       m.userData.raise = true;
-      send({ type: 'say', ids: [m.userData.boy ? 'kidb_me' : 'kid_me'] });
-      await wait(1300);
+      await Promise.all([wait(1300), sayWait([m.userData.boy ? 'kidb_me' : 'kid_me'])]);
       if (!alive()) return;
       const spr = chatSprite(m.userData);
       setChatText(spr, `💬 ${q.answer}`, '#E8F5E9', 2.2);
@@ -2178,6 +2196,7 @@ window.game = {
   enterSchool,
   setStars,
   setMusic: (v) => music.setEnabled(v),
+  sayDone,
   setDay: (d) => {
     nextDay = d;
   },

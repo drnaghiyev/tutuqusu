@@ -141,6 +141,11 @@ class Eleven:
         return True
 
 
+def too_small(item) -> int:
+    """Bu mətn üçün mp3 bundan kiçikdirsə, səs yarımçıq kəsilib."""
+    return 3000 if len(item["text"]) >= 4 else 500
+
+
 class OpenAITTS:
     def __init__(self):
         self.on = bool(OPENAI_KEY)
@@ -173,8 +178,13 @@ class OpenAITTS:
                 )
                 with urllib.request.urlopen(req, timeout=90) as r:
                     data = r.read()
-                if len(data) < 500:
-                    return False
+                if len(data) < too_small(item):
+                    # Qısa söz yarımçıq çıxıb: nöqtə ilə yenidən soruş
+                    if attempt < 2:
+                        body = json.dumps({**json.loads(body), "input": item["text"] + "."}).encode()
+                        continue
+                    if len(data) < 500:
+                        return False
                 path.write_bytes(data)
                 return True
             except urllib.error.HTTPError as e:
@@ -248,7 +258,13 @@ async def main():
         for item in sorted(phrases, key=priority):
             m = manifest.get(item["id"])
             path = out / f"{item['id']}.mp3"
-            if m and m.get("engine") == "openai" and m.get("hash") == digest(item) and path.exists():
+            if (
+                m
+                and m.get("engine") == "openai"
+                and m.get("hash") == digest(item)
+                and path.exists()
+                and path.stat().st_size >= too_small(item)
+            ):
                 continue
             if path.exists() and not m:
                 continue  # diktor faylı

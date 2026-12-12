@@ -130,11 +130,11 @@ class _SchoolScreenState extends State<SchoolScreen> {
   Future<void> _ask(Map<String, dynamic> m) async {
     final ids = (m['ids'] as List?) ?? const [];
     final targets = [for (final t in (m['targets'] as List? ?? const [])) '$t'];
-    await Speech.instance.playAll([
+    await Speech.instance.enqueue([
       for (final id in ids)
         if (_phraseById[id] != null) _phraseById[id]!,
       tYou(m['male'] == true),
-    ]);
+    ], force: true);
     if (!mounted) return;
     if (!await SpeechCheck.instance.init()) {
       await _bridge.call('lessonResult', [
@@ -166,7 +166,7 @@ class _SchoolScreenState extends State<SchoolScreen> {
       case 'ready':
         _enter();
       case 'greet':
-        Speech.instance.play(Phrases.greet);
+        Speech.instance.enqueue([Phrases.greet]);
       case 'lesson':
         _savePos(m['position']);
         final s = findSubject('${m['room']}');
@@ -183,15 +183,16 @@ class _SchoolScreenState extends State<SchoolScreen> {
         _savePos(m['position']);
         _menu();
       case 'score':
-        Speech.instance.play(m['sport'] == 'futbol' ? spGoal : spBasket);
+        Speech.instance.enqueue([m['sport'] == 'futbol' ? spGoal : spBasket]);
       case 'floor':
-        Speech.instance.play(Phrases.praise(0));
+        Speech.instance.enqueue([Phrases.praise(0)]);
       case 'say':
         final ids = (m['ids'] as List?) ?? const [];
-        Speech.instance.playAll([
+        await Speech.instance.enqueue([
           for (final id in ids)
             if (_phraseById[id] != null) _phraseById[id]!,
         ]);
+        if (m['sid'] != null) await _bridge.call('sayDone', [m['sid']]);
       case 'ask':
         await _ask(m);
       case 'classAnswer':
@@ -201,20 +202,20 @@ class _SchoolScreenState extends State<SchoolScreen> {
       case 'homework':
         await _push(_homework());
       case 'eat':
-        Speech.instance.play(tEat);
+        Speech.instance.enqueue([tEat]);
       case 'home':
-        Speech.instance.play(hHome);
+        Speech.instance.enqueue([hHome]);
       case 'sleep':
-        Speech.instance.play(hNight);
+        Speech.instance.enqueue([hNight]);
         _dayOffset++;
         await _bridge.call('setDay', [schoolDay(_p.grade, now: _today)]);
       case 'npc':
         final boy = m['boy'] == true;
         if (m['correct'] == true) {
           await Progress.instance.addStar('npc_sual');
-          Speech.instance.play(boy ? npcRightB : npcRight);
+          Speech.instance.enqueue([boy ? npcRightB : npcRight]);
         } else {
-          Speech.instance.play(boy ? npcWrongB : npcWrong);
+          Speech.instance.enqueue([boy ? npcWrongB : npcWrong]);
         }
     }
   }
