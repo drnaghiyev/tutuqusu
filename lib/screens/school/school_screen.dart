@@ -36,6 +36,13 @@ class _SchoolScreenState extends State<SchoolScreen> {
     Progress.instance.addListener(_stars);
     // Tətbiq arxa fondan qayıdanda da yeni versiyanı yoxla
     _life = AppLifecycleListener(
+      // Tətbiq arxa fona keçəndə musiqi və oyun dayansın
+      onHide: () => _bridge.call('pause', [true]),
+      onShow: () {
+        if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
+          _bridge.call('pause', [false]);
+        }
+      },
       onResume: () {
         if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
           autoUpdate(context);
@@ -66,6 +73,7 @@ class _SchoolScreenState extends State<SchoolScreen> {
       'classLesson': classLesson(_p.grade),
       'courts': [for (final c in courts) c.toRoom(_p.grade)],
       'unlockAll': AppSettings.instance.unlockFloors,
+      'music': AppSettings.instance.music,
       'npcQuestions': npcQuestions(_p.grade),
       'className': _p.classLabelText,
     },
@@ -329,6 +337,7 @@ class _SchoolScreenState extends State<SchoolScreen> {
                 if (await parentGate(context)) {
                   await _push(const ParentArea());
                   _bridge.call('setQuality', [AppSettings.instance.graphics]);
+                  _bridge.call('setMusic', [AppSettings.instance.music]);
                 }
               },
             ),

@@ -28,6 +28,9 @@ class AppSettings extends ChangeNotifier {
   /// Bütün mərtəbələr ulduzsuz açıq olsun (valideyn seçimi).
   bool unlockFloors = false;
 
+  /// Məktəbdə fon musiqisi
+  bool music = true;
+
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
     soundOn = _p.getBool('soundOn') ?? true;
@@ -38,6 +41,7 @@ class AppSettings extends ChangeNotifier {
     choiceCount = _p.getInt('choiceCount') ?? 2;
     graphics = _p.getString('graphics') ?? 'auto';
     unlockFloors = _p.getBool('unlockFloors') ?? false;
+    music = _p.getBool('music') ?? true;
   }
 
   Future<void> update({
@@ -49,7 +53,12 @@ class AppSettings extends ChangeNotifier {
     bool? useParentVoice,
     String? graphics,
     bool? unlockFloors,
+    bool? music,
   }) async {
+    if (music != null) {
+      this.music = music;
+      await _p.setBool('music', music);
+    }
     if (unlockFloors != null) {
       this.unlockFloors = unlockFloors;
       await _p.setBool('unlockFloors', unlockFloors);

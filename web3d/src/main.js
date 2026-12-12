@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import { animateAvatar, buildAvatar, resetWave, stopTalk, talkAvatar, waveAvatar } from './avatar.js';
 import { boardTexture, labelTexture, skyTexture } from './textures.js';
 import { buildSchool, LAYOUT } from './world.js';
+import { music } from './music.js';
 
 // ================= Flutter ilə əlaqə =================
 const outbox = [];
 const send = (msg) => {
   outbox.push(msg);
+  if (msg.type === 'say' || msg.type === 'ask') music.duck(msg.type === 'ask' ? 6 : 3);
   try {
     window.FlutterBridge?.postMessage(JSON.stringify(msg));
   } catch (_) {}
@@ -143,6 +145,7 @@ const raycaster = new THREE.Raycaster();
 // ================= Personaj yaratma =================
 function showCreator(cfg) {
   mode = 'creator';
+  syncMusic();
   scene = baseScene('#FFF8E1', false);
   const floor = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.4, 0.2, 48), new THREE.MeshStandardMaterial({ color: '#80CBC4', roughness: 0.8 }));
   floor.position.y = -0.1;
@@ -230,6 +233,8 @@ function enterSchool(data) {
   setStars(data.stars || 0);
   setupNpcs(data);
   setupClass(data);
+  music.setEnabled(data.music !== false);
+  syncMusic();
   buildMap();
   placeCamera(1, true);
 }
@@ -437,11 +442,11 @@ function updateSchool(dt, t) {
     const nx = p.x + mv.x * step;
     const nz = p.z + mv.z * step;
     let moved = false;
-    if (!blocked(nx, p.z)) {
+    if (!blocked(nx, p.z) && !bumps(p.x, p.z, nx, p.z)) {
       p.x = nx;
       moved = true;
     }
-    if (!blocked(p.x, nz)) {
+    if (!blocked(p.x, nz) && !bumps(p.x, p.z, p.x, nz)) {
       p.z = nz;
       moved = true;
     }
@@ -586,6 +591,36 @@ function setChatText(spr, text, bg, sc = 4.4) {
 }
 const short = (s, n = 34) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
+// ---------- Personajlar bir-birinin içindən keçməsin ----------
+const BODY = 0.62; // iki personajın mərkəzləri arasında ən az məsafə
+function charsOnFloor() {
+  const l = [];
+  for (const n of allNpcs) if (n.userData.floor === curFloor && n.visible) l.push(n);
+  if (curFloor === 0) for (const m of mates) l.push(m);
+  return l;
+}
+/** Oyunçu (ox,oz)-dan (nx,nz)-yə keçəndə kiminsə içinə girirmi? Uzaqlaşmaq olar. */
+function bumps(ox, oz, nx, nz) {
+  for (const c of charsOnFloor()) {
+    const dn = Math.hypot(nx - c.position.x, nz - c.position.z);
+    if (dn < BODY && dn < Math.hypot(ox - c.position.x, oz - c.position.z)) return true;
+  }
+  return false;
+}
+function npcBlocked(n, nx, nz) {
+  const fl = n.userData.floor ?? 0;
+  const ox = n.position.x;
+  const oz = n.position.z;
+  const hit = (x, z) => {
+    const dn = Math.hypot(nx - x, nz - z);
+    return dn < BODY && dn < Math.hypot(ox - x, oz - z);
+  };
+  if (avatar && fl === curFloor && hit(avatar.position.x, avatar.position.z)) return true;
+  for (const c of allNpcs) if (c !== n && (c.userData.floor ?? 0) === fl && hit(c.position.x, c.position.z)) return true;
+  if (fl === 0) for (const c of mates) if (c !== n && c.userData.state !== 'seated' && hit(c.position.x, c.position.z)) return true;
+  return false;
+}
+
 function wander(n, dt, t, sp = 1.6) {
   const u = n.userData;
   const dx = u.target.x - n.position.x;
@@ -596,8 +631,26 @@ function wander(n, dt, t, sp = 1.6) {
     return true;
   }
   const s = Math.min(d, sp * dt);
-  n.position.x += (dx / d) * s;
-  n.position.z += (dz / d) * s;
+  const nx = n.position.x + (dx / d) * s;
+  const nz = n.position.z + (dz / d) * s;
+  if (npcBlocked(n, nx, nz)) {
+    // Qarşısında kimsə var: dayanıb gözləyir, çox gözləsə yolunu dəyişir
+    u.stuck = (u.stuck || 0) + dt;
+    n.rotation.y = Math.atan2(dx, dz);
+    animateAvatar(n, dt, 0, t);
+    if (u.stuck > 1.5) {
+      u.stuck = 0;
+      if (u.path && u.path.length) {
+        // Yol gedən şagird kənara çəkilib keçir
+        n.position.x += (dz / d) * 0.35;
+        n.position.z -= (dx / d) * 0.35;
+      } else if (u.area) newTarget(u);
+    }
+    return false;
+  }
+  u.stuck = 0;
+  n.position.x = nx;
+  n.position.z = nz;
   n.rotation.y = Math.atan2(dx, dz);
   animateAvatar(n, dt, 0.45, t);
   return false;
@@ -844,7 +897,7 @@ function setupClass(data) {
     tag.scale.set(0.62, 0.19, 1);
     tag.position.y = 2.05;
     a.add(tag);
-    Object.assign(a.userData, { tag, name: mateNames[k], state: 'yard', seat: homeSeats[homeSeats.length - 1 - k], area: [-11, 11, 11, 24], target: a.position.clone(), wait: Math.random() * 3, path: [] });
+    Object.assign(a.userData, { floor: 0, tag, name: mateNames[k], state: 'yard', seat: homeSeats[homeSeats.length - 1 - k], area: [-11, 11, 11, 24], target: a.position.clone(), wait: Math.random() * 3, path: [] });
     school.floors[0].group.add(a);
     mates.push(a);
   }
@@ -987,6 +1040,12 @@ function teacherSay(ids, sec) {
   return wait(sec * 1000);
 }
 
+function syncMusic() {
+  // Dərsdə, pauzada və personaj yaradanda fon musiqisi səslənmir
+  music.block(paused || !!lesson || mode !== 'school');
+}
+window.addEventListener('pointerdown', () => music.unlock(), { capture: true });
+
 function startLesson() {
   if (!lessonData.length) {
     send({ type: 'needLesson' });
@@ -994,6 +1053,7 @@ function startLesson() {
   }
   const tok = ++lessonTok;
   lesson = { tok, i: 0, waiting: null };
+  syncMusic();
   $('bellGo').style.display = 'none';
   $('panel').style.display = 'none';
   $('acts').style.display = 'none';
@@ -1117,6 +1177,7 @@ function endLesson(aborted) {
   if (!lesson && !bellState.active) return;
   lesson = null;
   lessonTok++;
+  syncMusic();
   $('lesson').style.display = 'none';
   $('bellGo').style.display = 'none';
   $('acts').style.display = 'flex';
@@ -1675,8 +1736,10 @@ window.game = {
   updateAvatar,
   enterSchool,
   setStars,
+  setMusic: (v) => music.setEnabled(v),
   pause: (p) => {
     paused = !!p;
+    syncMusic();
     if (!p) last = performance.now();
   },
   bubble,

@@ -51,6 +51,9 @@ jobs:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           ELEVENLABS_VOICE_ID: ${{ vars.ELEVENLABS_VOICE_ID }}
           ELEVENLABS_KID_VOICE_ID: ${{ vars.ELEVENLABS_KID_VOICE_ID }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_ADULT_VOICE: ${{ vars.OPENAI_ADULT_VOICE }}
+          OPENAI_KID_VOICE: ${{ vars.OPENAI_KID_VOICE }}
         run: |
           pip install edge-tts
           mkdir -p build

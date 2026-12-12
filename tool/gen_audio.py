@@ -7,6 +7,9 @@
   görə hər yığımda ən çox ELEVEN_BUDGET simvol göndərilir. Əvvəlcə sözlər,
   sonra təriflər və suallar. Limit bitəndə qalanlar edge-tts ilə qalır və
   növbəti aylarda tədricən ElevenLabs səsinə keçir.
+- OPENAI_API_KEY varsa (GitHub Secret), hamısı OpenAI gpt-4o-mini-tts ilə
+  yaradılır: müəllim/diktor böyük səsi, şagird personajlar uşaq səsi kimi.
+  Bu halda ElevenLabs işlədilmir.
 - Açar yoxdursa hər şey edge-tts (az-AZ-BanuNeural) ilə yaradılır.
 - .engine.json hansı faylın hansı mətnlə və hansı xidmətlə yarandığını
   saxlayır. Mətn dəyişəndə fayl yenidən yaradılır.
@@ -21,7 +24,27 @@ import sys
 import urllib.error
 import urllib.request
 
+import concurrent.futures
+import time
+
 import edge_tts
+
+OPENAI_KEY = os.environ.get("OPENAI_API_KEY", "").strip()
+OPENAI_MODEL = os.environ.get("OPENAI_TTS_MODEL") or "gpt-4o-mini-tts"
+OPENAI_ADULT = (os.environ.get("OPENAI_ADULT_VOICE") or "marin").strip()
+OPENAI_KID = (os.environ.get("OPENAI_KID_VOICE") or "shimmer").strip()
+ADULT_STYLE = (
+    "Sən Azərbaycanda ibtidai sinif müəllimisən. Azərbaycan dilində, təbii Bakı tələffüzü ilə, "
+    "mehriban, aydın və sakit danış. Hər səsi və hərfi dəqiq tələffüz et, tələsmə. "
+    "Speak natural Azerbaijani with a native accent, warm and clear, like a kind teacher talking to young children."
+)
+KID_STYLE = (
+    "Sən 8 yaşlı şən Azərbaycanlı uşaqsan. Azərbaycan dilində, təbii, cəld və sevincli danış, "
+    "uşaq kimi incə və canlı səslə. "
+    "Speak natural Azerbaijani with a native accent, sounding like a cheerful 8-year-old child: light, bright, playful."
+)
+SLOW_STYLE = " Çox yavaş, hecaları bir-birindən ayıraraq de. Speak very slowly, syllable by syllable."
+EN_STYLE = "Speak clear, friendly American English for young children learning their first English words."
 
 VOICES = {"az": "az-AZ-BanuNeural", "en": "en-US-AnaNeural"}
 ELEVEN_KEY = os.environ.get("ELEVENLABS_API_KEY", "").strip()
@@ -106,6 +129,57 @@ class Eleven:
         return True
 
 
+class OpenAITTS:
+    def __init__(self):
+        self.on = bool(OPENAI_KEY)
+        self.fails = 0
+
+    def speak(self, item, path: pathlib.Path) -> bool:
+        if not self.on:
+            return False
+        lang = item.get("lang", "az")
+        kid = item.get("voice") == "kid"
+        style = EN_STYLE if lang != "az" else (KID_STYLE if kid else ADULT_STYLE)
+        if item["slow"]:
+            style += SLOW_STYLE
+        body = json.dumps({
+            "model": OPENAI_MODEL,
+            "voice": OPENAI_KID if kid else OPENAI_ADULT,
+            "input": item["text"],
+            "instructions": style,
+            "response_format": "mp3",
+        }).encode()
+        for attempt in range(5):
+            try:
+                req = urllib.request.Request(
+                    "https://api.openai.com/v1/audio/speech",
+                    data=body,
+                    method="POST",
+                    headers={"Authorization": f"Bearer {OPENAI_KEY}", "Content-Type": "application/json"},
+                )
+                with urllib.request.urlopen(req, timeout=90) as r:
+                    data = r.read()
+                if len(data) < 500:
+                    return False
+                path.write_bytes(data)
+                return True
+            except urllib.error.HTTPError as e:
+                msg = e.read()[:200].decode("utf-8", "replace")
+                if e.code in (429, 500, 502, 503) and "insufficient_quota" not in msg:
+                    time.sleep(3 * (attempt + 1))
+                    continue
+                print(f"OpenAI xətası {e.code}: {msg}. Qalanlar köhnə səslə qalır.", file=sys.stderr)
+                self.on = False  # açar səhvdir və ya balans bitib
+                return False
+            except Exception as e:  # noqa: BLE001
+                print(f"OpenAI: {e}", file=sys.stderr)
+                time.sleep(2 * (attempt + 1))
+        self.fails += 1
+        if self.fails > 20:
+            self.on = False
+        return False
+
+
 async def edge(item, path: pathlib.Path, sem) -> bool:
     rate = "-35%" if item["slow"] else "-10%"
     lang = item.get("lang", "az")
@@ -145,6 +219,30 @@ async def main():
     eleven = Eleven()
     sem = asyncio.Semaphore(6)
     stats = {"eleven": 0, "edge": 0, "kept": 0, "failed": 0}
+
+    # 0) OpenAI: təbii böyük və uşaq səsləri
+    oa = OpenAITTS()
+    if oa.on:
+        eleven.on = False
+        todo = []
+        for item in sorted(phrases, key=priority):
+            m = manifest.get(item["id"])
+            path = out / f"{item['id']}.mp3"
+            if m and m.get("engine") == "openai" and m.get("hash") == digest(item) and path.exists():
+                continue
+            if path.exists() and not m:
+                continue  # diktor faylı
+            todo.append(item)
+
+        def job(item):
+            return item, oa.speak(item, out / f"{item['id']}.mp3")
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+            for item, ok in ex.map(job, todo):
+                if ok:
+                    manifest[item["id"]] = {"engine": "openai", "hash": digest(item)}
+                    stats["openai"] = stats.get("openai", 0) + 1
+        print(f"OpenAI: {stats.get('openai', 0)} / {len(todo)} fayl")
 
     # 1) ElevenLabs: prioritet sırası ilə, edge-tts ilə olanları da əvəzləyir
     if eleven.on:

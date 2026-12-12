@@ -218,6 +218,20 @@ class _ParentAreaState extends State<ParentArea> {
               onChanged: (v) => s.update(reduceMotion: v),
             ),
             SwitchListTile(
+              title: const Text('Fon musiqisi'),
+              subtitle: const Text('Məktəbdə sakit musiqi. Dərsdə özü susur'),
+              value: s.music,
+              onChanged: (v) => s.update(music: v),
+            ),
+            const ListTile(
+              leading: Icon(Icons.info_outline),
+              title: Text('Səslər haqqında'),
+              subtitle: Text(
+                'Müəllim və şagird səsləri süni intellektlə yaradılıb (OpenAI). '
+                'Real insan səsi deyil. Öz səsinizlə yazdığınız sözlər onların yerinə səslənir.',
+              ),
+            ),
+            SwitchListTile(
               title: const Text('Bütün mərtəbələr açıq olsun'),
               subtitle: const Text(
                 'Adətən 2-ci mərtəbə 5 ⭐, 3-cü mərtəbə 15 ⭐ ilə açılır',

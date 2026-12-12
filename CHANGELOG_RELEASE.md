@@ -1,18 +1,16 @@
-## Tutuquşu 0.9.0 — zəng, öz sinfin və müəllimlə dərs
+## Tutuquşu 0.10.0 — fon musiqisi, toqquşma və təbii səslərə hazırlıq
 
-**Öz sinfin**
-- 1-ci mərtəbənin ilk otağı uşağın öz sinfidir, məsələn "4B sinfi". Partalarda iki-iki oturulur.
-- Həyətdə 7 sinif yoldaşı (zəif planşetdə 5) gəzir, adları başlarının üstündə yazılıb.
+**Fon musiqisi**
+- Məktəbdə sakit və şən fon musiqisi çalır.
+- Sinifdə dərs başlayanda, başqa oyuna və ya dərsə girəndə, tətbiq arxa fona keçəndə musiqi susur.
+- Personaj danışanda musiqi bir az alçalır.
+- Valideyn bölməsində "Fon musiqisi" ilə söndürmək olur.
 
-**Zəng və dərs**
-- Bir müddətdən sonra zəng vurulur. "🔔" düyməsi ilə zəngi istənilən vaxt vurmaq olar.
-- Zəng vurulanda sinif yoldaşları həyətdən sinfə girib yerlərinə otururlar. "🏫 Sinfə get" düyməsi uşağı sinfə aparır.
-- Uşaq sinfə girəndə öz partasında oturur və müəllim dərsə başlayır. Sual lövhədə yazılır və müəllim onu səsləndirir.
-- Suallara növbə ilə cavab verilir: bir sualı sinif yoldaşı əl qaldırıb cavablayır, növbətisini uşağın özü mikrofonla səslə deyir. Danışa bilməsə, variantlardan birini seçə bilər.
-- Hər düz cavab üçün ⭐ verilir. Dərs bitəndə tənəffüs olur və uşaqlar həyətə çıxır.
+**Personajlar bir-birinin içindən keçmir**
+- Uşaq şagirdlərin içindən keçə bilmir.
+- Şagirdlər də bir-birinə və uşağa dəyəndə dayanır, kənara çəkilib yollarına davam edirlər.
 
-**Pilləkən**
-- Pilləkəndə titrəmə aradan qalxdı, qalxıb-enmək hamar oldu.
-- Pilləkəndə kamera yandan baxır və personaj tam görünür.
-- Pilləkən zalında çölün görünməsi də düzəldi.
+**Təbii səslər (OpenAI)**
+- Səs yaradıcısı OpenAI gpt-4o-mini-tts ilə işləyə bilir: müəllimlər böyük səsi, şagirdlər isə uşaq səsi ilə danışır.
+- Valideyn bölməsində səslərin süni intellektlə yaradıldığı yazılıb.
 
