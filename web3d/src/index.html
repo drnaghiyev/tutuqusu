@@ -59,6 +59,17 @@
   .topt.ok { background: #66BB6A; color: #fff; }
   .topt.bad { background: #EF9A9A; opacity: .7; }
   #talkX { margin-top: 10px; width: 100%; border: 0; background: #ECEFF1; font-size: 18px; padding: 10px; border-radius: 14px; font-weight: 700; }
+  #lesson { position: fixed; top: 76px; left: 12px; width: min(400px, 44vw); display: none; z-index: 6;
+    background: #FFFDF7; border-radius: 26px; padding: 14px 16px; box-shadow: 0 6px 24px rgba(0,0,0,.28); border: 4px solid #5C6BC0; }
+  #lessonQ { font-size: 21px; font-weight: 800; color: #37474F; }
+  #lessonV { font-size: 40px; text-align: center; margin: 4px 0; word-break: break-all; }
+  #lessonS { font-size: 18px; font-weight: 700; color: #3949AB; margin-top: 6px; }
+  #lessonO { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 10px; }
+  #lessonX { margin-top: 10px; width: 100%; border: 0; background: #ECEFF1; font-size: 16px; padding: 8px; border-radius: 14px; font-weight: 700; }
+  #bellBtn { position: fixed; right: 92px; top: 84px; display: none; border: 0; font-size: 30px; width: 64px; height: 64px;
+    border-radius: 20px; background: rgba(255,255,255,.95); box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+  #bellGo { position: fixed; right: 18px; top: 300px; display: none; border: 0; font-size: 20px; font-weight: 800; padding: 14px 18px;
+    border-radius: 20px; background: #5C6BC0; color: #fff; box-shadow: 0 3px 10px rgba(0,0,0,.25); animation: pulse 1s infinite; }
 </style>
 </head>
 <body>
@@ -83,6 +94,9 @@
 </div>
 <div id="panel"></div>
 <div id="talk"><div id="talkQ"></div><div id="talkV"></div><div id="talkO"></div><button id="talkX">Sonra 👋</button></div>
+<div id="lesson"><div id="lessonQ"></div><div id="lessonV"></div><div id="lessonO"></div><div id="lessonS"></div><button id="lessonX">Dərsdən çıx</button></div>
+<button id="bellBtn" aria-label="Zəng">🔔</button>
+<button id="bellGo">🏫 Sinfə get</button>
 <div id="fade"></div>
 <div id="map"><div id="mapBox"><h2>🗺️ Hara gedək?</h2><div id="mapList"></div><button id="mapClose">Bağla</button></div></div>
 <script>/*BUNDLE*/</script>

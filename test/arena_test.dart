@@ -1,5 +1,6 @@
 import 'package:duzgun_nitq/data/phrases.dart';
 import 'package:duzgun_nitq/school/arena_content.dart';
+import 'package:duzgun_nitq/school/class_lesson.dart';
 import 'package:duzgun_nitq/school/lessons.dart';
 import 'package:duzgun_nitq/services/listen.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -67,6 +68,19 @@ void main() {
       final prev = ids[p.id];
       expect(prev == null || prev == p.text, isTrue, reason: p.id);
       ids[p.id] = p.text;
+    }
+  });
+
+  test('sinif dərsi: hər sinif üçün 6 sual, düz cavab variantlardadır', () {
+    for (var g = 0; g <= 7; g++) {
+      final l = classLesson(g);
+      expect(l.length, 6);
+      for (final q in l) {
+        final opts = q['options'] as List;
+        expect(opts.toSet().length, opts.length, reason: '$g $opts');
+        expect(opts[q['correct'] as int], q['answer']);
+        expect((q['targets'] as List), isNotEmpty);
+      }
     }
   });
 }

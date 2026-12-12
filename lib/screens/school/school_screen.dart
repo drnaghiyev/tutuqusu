@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/phrases.dart';
 import '../../school/arena_content.dart';
 import '../../school/lessons.dart';
+import '../../school/class_lesson.dart';
 import '../../school/content.dart';
+import '../../services/listen.dart';
 import '../../services/profiles.dart';
 import '../../services/progress.dart';
 import '../../services/settings.dart';
@@ -60,7 +62,8 @@ class _SchoolScreenState extends State<SchoolScreen> {
       'schoolName': 'Tutuquşu məktəbi',
       'quality': AppSettings.instance.graphics,
       'rooms': [for (final s in subjects) s.toRoom(_p.grade)],
-      'floors': [for (final f in floors) f.toJson(_p.grade)],
+      'floors': _floorsJson(),
+      'classLesson': classLesson(_p.grade),
       'courts': [for (final c in courts) c.toRoom(_p.grade)],
       'unlockAll': AppSettings.instance.unlockFloors,
       'npcQuestions': npcQuestions(_p.grade),
@@ -73,6 +76,50 @@ class _SchoolScreenState extends State<SchoolScreen> {
       _p.position = Map<String, dynamic>.from(pos);
       Profiles.instance.update(_p);
     }
+  }
+
+  /// 1-ci mərtəbənin ilk otağı uşağın öz sinfidir (4A sinfi və s.).
+  List<Map<String, Object>> _floorsJson() {
+    final l = [for (final f in floors) f.toJson(_p.grade)];
+    (l[0]['rooms'] as List).insert(0, <String, Object>{
+      'id': 'sinif',
+      'title': '${_p.classLabelText} sinfi',
+      'emoji': '🏫',
+      'color': '#5C6BC0',
+      'home': true,
+      'lessons': [
+        {'emoji': '🔔', 'title': 'Dərsə başla'},
+      ],
+    });
+    return l;
+  }
+
+  Future<void> _ask(Map<String, dynamic> m) async {
+    final ids = (m['ids'] as List?) ?? const [];
+    final targets = [for (final t in (m['targets'] as List? ?? const [])) '$t'];
+    await Speech.instance.playAll([
+      for (final id in ids)
+        if (_phraseById[id] != null) _phraseById[id]!,
+      tYou,
+    ]);
+    if (!mounted) return;
+    if (!await SpeechCheck.instance.init()) {
+      await _bridge.call('lessonResult', [
+        {'ok': false, 'heard': '', 'available': false, 'id': m['id']},
+      ]);
+      return;
+    }
+    await _bridge.call('lessonListening', [true]);
+    final heard = await SpeechCheck.instance.listen();
+    if (!mounted) return;
+    await _bridge.call('lessonResult', [
+      {
+        'ok': matchScore(heard, targets) >= 0.6,
+        'heard': heard.isEmpty ? '' : heard.first,
+        'available': true,
+        'id': m['id'],
+      },
+    ]);
   }
 
   static final _phraseById = {for (final p in schoolPhrases()) p.id: p};
@@ -108,6 +155,14 @@ class _SchoolScreenState extends State<SchoolScreen> {
           for (final id in ids)
             if (_phraseById[id] != null) _phraseById[id]!,
         ]);
+      case 'ask':
+        await _ask(m);
+      case 'classAnswer':
+        if (m['correct'] == true) {
+          await Progress.instance.addStar('sinif_dersi');
+        }
+      case 'needLesson':
+        await _bridge.call('setLesson', [classLesson(_p.grade)]);
       case 'npc':
         if (m['correct'] == true) {
           await Progress.instance.addStar('npc_sual');

@@ -4,6 +4,7 @@ library;
 
 import '../data/phrases.dart';
 import 'arena_content.dart';
+import 'class_lesson.dart';
 
 // ---------- Rəqəmlər ----------
 const _ones = [
@@ -490,6 +491,7 @@ const drawPrompt = Phrase('draw_prompt', 'Gəl, şəkil çəkək!');
 /// Bütün məktəb ifadələri (səs faylları yaratmaq üçün).
 List<Phrase> schoolPhrases() => [
   ...arenaPhrases(),
+  ...classPhrases(),
   for (var n = 0; n <= 100; n++) numPhrase(n),
   plus,
   minus,

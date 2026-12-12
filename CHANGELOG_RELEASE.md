@@ -1,18 +1,18 @@
-## Tutuquşu 0.8.0 — pilləkənlə qalxmaq, uşaq səsləri, sinif hərfi
+## Tutuquşu 0.9.0 — zəng, öz sinfin və müəllimlə dərs
+
+**Öz sinfin**
+- 1-ci mərtəbənin ilk otağı uşağın öz sinfidir, məsələn "4B sinfi". Partalarda iki-iki oturulur.
+- Həyətdə 7 sinif yoldaşı (zəif planşetdə 5) gəzir, adları başlarının üstündə yazılıb.
+
+**Zəng və dərs**
+- Bir müddətdən sonra zəng vurulur. "🔔" düyməsi ilə zəngi istənilən vaxt vurmaq olar.
+- Zəng vurulanda sinif yoldaşları həyətdən sinfə girib yerlərinə otururlar. "🏫 Sinfə get" düyməsi uşağı sinfə aparır.
+- Uşaq sinfə girəndə öz partasında oturur və müəllim dərsə başlayır. Sual lövhədə yazılır və müəllim onu səsləndirir.
+- Suallara növbə ilə cavab verilir: bir sualı sinif yoldaşı əl qaldırıb cavablayır, növbətisini uşağın özü mikrofonla səslə deyir. Danışa bilməsə, variantlardan birini seçə bilər.
+- Hər düz cavab üçün ⭐ verilir. Dərs bitəndə tənəffüs olur və uşaqlar həyətə çıxır.
 
 **Pilləkən**
-- İndi pilləkənlə ayaqla qalxıb-düşmək olur. Solda "⬆️ Yuxarı", sağda (2-ci mərtəbədən) "⬇️ Aşağı" pilləkəni var.
-- Pilləkənin üstündəki tavan götürüldü, yuxarıya açıq boşluq var.
-- Otaq olmayan yerlərdə dəhliz divarı tam görünür.
-
-**Şagirdlər**
-- Şagird personajlar uşaq səsi ilə danışır, müəllimlər və diktor isə böyük səsi ilə.
-- Sual personajın başının üstündə görünür, cavab düymələri isə ekranın kənarında olur və personajı örtmür.
-- Danışanda şagirdlər və müəllimlər əllərini hərəkət etdirir.
-- Həyətdə yaxınlaşanda cütlərin bir-birinə verdiyi sualı da eşidirsən.
-
-**Sinif hərfi**
-- Qeydiyyatda sinifdən sonra hərf seçilir: 4A, 4B, 4C...
-- Menyuda "🏫 Sinfim" ilə sinfi və hərfi dəyişmək olur. Məktəbdə adının yanında sinfin görünür.
-- Düzəliş: V–VII sinif seçiləndə qeydiyyat ekranı xəta verirdi.
+- Pilləkəndə titrəmə aradan qalxdı, qalxıb-enmək hamar oldu.
+- Pilləkəndə kamera yandan baxır və personaj tam görünür.
+- Pilləkən zalında çölün görünməsi də düzəldi.
 

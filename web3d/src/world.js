@@ -292,8 +292,11 @@ export function buildSchool(floorDefs, schoolName, courtDefs = []) {
           const dx = xIn + side * (2.6 + r * 2.1);
           box(0.8, 0.08, 1.6, dx, 0.72, zc + dz, deskMat);
           for (const lz of [-0.7, 0.7]) box(0.06, 0.7, 0.06, dx, 0.35, zc + dz + lz, legMat, { collide: false });
-          box(0.45, 0.06, 0.45, dx - side * 0.6, 0.45, zc + dz, mat(def.color), { collide: false });
-          fseats.push(new THREE.Vector3(dx - side * 0.6, 0.48 + fi * FH, zc + dz));
+          // Uşağın öz sinfində hər partada iki şagird oturur
+          for (const cz of def.home ? [-0.4, 0.4] : [0]) {
+            box(0.45, 0.06, 0.42, dx - side * 0.6, 0.45, zc + dz + cz, mat(def.color), { collide: false });
+            fseats.push(new THREE.Vector3(dx - side * 0.6, 0.48 + fi * FH, zc + dz + cz));
+          }
           if (def.id === 'informatika') {
             const mon = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.5, 0.7), mat('#263238'));
             mon.position.set(dx + side * 0.2, 1.05, zc + dz);
@@ -345,6 +348,9 @@ export function buildSchool(floorDefs, schoolName, courtDefs = []) {
     box(0.3, L.wallH, L.roomW, side * (L.halfW + 0.15), L.wallH / 2, zc, innerMat, { wall: true });
   }
 
+  // Pilləkən zalının yan divarları (çöl görünməsin)
+  for (const sx of [-1, 1]) box(0.3, L.wallH, L.stair + 1, sx * (L.halfW + 0.15), L.wallH / 2, back + (L.stair + 1) / 2, innerMat, { wall: true });
+
   // ---------- Dəhliz bəzəkləri: şkaflar, bitkilər ----------
   for (let k = 0; k < perSide; k++) {
     for (const s of [-1, 1]) {
@@ -388,22 +394,19 @@ export function buildSchool(floorDefs, schoolName, courtDefs = []) {
   const lights = [];
   // Dəhliz
   if (fi < nF - 1) {
-    // Yuxarı qalxan pilləkənin üstü açıqdır: tavan bir mərtəbə yuxarıdadır
+    // Pilləkən zalının üstü açıqdır: tavan bir mərtəbə yuxarıdadır
     ceiling(L.halfW * 2, L.front - zS, 0, (L.front + zS) / 2);
-    ceiling(L.halfW, L.stair, L.halfW / 2, back + L.stair / 2);
     const shaftMat = mat('#ECEFF1', { roughness: 0.95 });
     const yS = L.wallH + FH / 2;
-    box(0.2, FH, L.stair, -L.halfW + 0.1, yS, back + L.stair / 2, shaftMat, { collide: false, shadow: false });
-    box(0.12, FH, L.stair, 0, yS, back + L.stair / 2, shaftMat, { collide: false, shadow: false });
-    box(L.halfW, FH, 0.2, -L.halfW / 2, yS, back + 0.1, shaftMat, { collide: false, shadow: false });
-    box(L.halfW, FH, 0.2, -L.halfW / 2, yS, zS, shaftMat, { collide: false, shadow: false });
-    const top = new THREE.Mesh(new THREE.PlaneGeometry(L.halfW, L.stair), shaftMat);
+    for (const sx of [-1, 1]) box(0.2, FH, L.stair, sx * (L.halfW - 0.1), yS, back + L.stair / 2, shaftMat, { collide: false, shadow: false });
+    box(L.halfW * 2, FH, 0.2, 0, yS, back + 0.1, shaftMat, { collide: false, shadow: false });
+    box(L.halfW * 2, 0.6, 0.2, 0, L.wallH + 0.3, zS, shaftMat, { collide: false, shadow: false });
+    const top = new THREE.Mesh(new THREE.PlaneGeometry(L.halfW * 2, L.stair), shaftMat);
     top.rotation.x = Math.PI / 2;
-    top.position.set(-L.halfW / 2, L.wallH + FH - 0.01, back + L.stair / 2);
+    top.position.set(0, L.wallH + FH - 0.01, back + L.stair / 2);
     group.add(top);
-    lamp(-L.halfW / 2, back + L.stair / 2);
   } else ceiling(L.halfW * 2, corridorLen, 0, (L.front + back) / 2);
-  for (let z = L.front - 2.5; z > back + 1; z -= 3.5) lamp(0, z, true);
+  for (let z = L.front - 2.5; z > (fi < nF - 1 ? zS + 0.8 : back + 1); z -= 3.5) lamp(0, z, true);
   lights.push({ x: 0, z: (L.front + back) / 2, corridor: true });
   // Otaqlar: hər otaqda 2 sıra x 3 lampa
   for (const r of rooms) {
@@ -446,8 +449,8 @@ export function buildSchool(floorDefs, schoolName, courtDefs = []) {
           if (h > 0.02) box(L.halfW - 0.3, h, 0.42, L.halfW / 2 + 0.1, -FH + h / 2, z0s - 0.8 - k * 0.42, stairMat, { collide: false });
         }
         const pitMat = mat('#CFD8DC', { roughness: 0.95 });
+        plane(L.halfW, L.stair, L.halfW / 2, back + L.stair / 2, tileMat, -FH + 0.02);
         box(0.2, FH, L.stair, L.halfW - 0.1, -FH / 2, back + L.stair / 2, pitMat, { collide: false, shadow: false });
-        box(0.12, FH, L.stair, 0, -FH / 2, back + L.stair / 2, pitMat, { collide: false, shadow: false });
         box(L.halfW, FH, 0.2, L.halfW / 2, -FH / 2, back + 0.1, pitMat, { collide: false, shadow: false });
         const dn = sprite('⬇️ Aşağı', { w: 480, h: 150, bg: '#455A64', fg: '#FFFFFF', font: 60 }, 1.6);
         dn.position.set(L.halfW / 2, 1.9, z0s - 0.4);
