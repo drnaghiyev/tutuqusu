@@ -1,9 +1,17 @@
-## Tutuquşu 0.16.0 — müəllim səsləri, lövhə, səsli cavablar
+## Tutuquşu 0.17.0 — basketbol, voleybol, tennis
 
-- Kişi müəllim artıq hər şeyi kişi səsi ilə deyir: sualları, tərifi, "Tənəffüs"ü. Qadın müəllim qadın səsi ilə danışır.
-- Müəllim cavab verən şagirdə tərəf dönür. Lövhəyə çağırdığı şagirdin yanına gəlir, sonra əli ilə yerini göstərib "Yaxşı, indi yerinə keç" deyir.
-- Sinif yoldaşları bütün cavabları səsli deyir, səhv cavabları da. Səs faylı olmasa, planşetin səsi ilə deyilir.
-- Partada oturanda çanta çiyindən çıxır və stulun yanında yerə qoyulur.
-- Lövhə: iki üsul var. "🔢 Rəqəmlə" düymələrdə + − × ÷ ( ) = və x işarələri var, məsələn (83−6)÷7 yazmaq olur. "✍️ Qələmlə" barmaqla yazırsan, yazı sinifdəki lövhədə də görünür.
-- Dəhlizdəki güllər yığışdırıldı.
-- Oyun meydançasında top artıq qapıya, səbətə düz girir. Əvvəl top girir, sonra "Qol!", sonra tərif deyilir. Səslər bir-birini kəsmir.
+**Basketbol**
+- Topu götür ("Götür"), səbətə yaxınlaş və "🏀 Səbətə at" bas. Top hündür qövslə səbətə uçur: yaxından atanda demək olar həmişə düşür, uzaqdan çətindir.
+
+**Voleybol**
+- Meydançaya girəndə qarşı tərəfdə Ləman dayanır, torun üstündə hesab tablosu görünür.
+- Topu götür: "🏐 Servis" topu torun üstündən atır. Ləman qaçıb topu qaytarır, top sənə gələndə böyük "💥 Vur" düyməsini bas.
+- "🙌 Çilə": topu havada saxlayırsan, neçə dəfə çilədiyin sayılır.
+- Top düşəndə xal yazılır, top bir azdan yenə əlinə qayıdır. 5 xala qədər oynanılır.
+
+**Tennis**
+- Meydançaya girəndə əlinə raketka verilir, qarşıda Tural oynayır.
+- Servis et, top yerə bir dəfə dəyib qalxanda "💥 Vur" ilə raketka ilə qaytar.
+
+- Joystikə toxunmasan, uşaq topa tərəf özü yeriyir (kiçiklər üçün asan olsun deyə).
+- Voleybol və tennisdə xal qazananda "Xal qazandın!" deyilir.

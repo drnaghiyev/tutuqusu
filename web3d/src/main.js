@@ -561,6 +561,7 @@ function updateSchool(dt, t) {
   eatPose(t);
   stairStep(dt);
   updateBalls(dt, mv);
+  updateSport(dt, t, mv);
   updateLockers(dt);
   updateActions();
   cullFar();
@@ -2617,12 +2618,21 @@ function grab() {
   hand.attach(o);
   o.position.set(0, -0.1 - (o.userData.pick.r || 0.1), 0.06);
   held = o;
-  bubble(`✋ ${o.userData.pick.name} səndədir! "At" düyməsi ilə at.`);
+  const sp = o.userData.pick.sport;
+  bubble(sp === 'basketbol' ? '🏀 Top səndədir! Səbətə tərəf get və "Səbətə at" bas.' : sport && sp === sport.kind ? `${SPORT[sp].icon} Top səndədir! "Servis" bas${sp === 'voleybol' ? ' və ya "Çilə"' : ''}.` : `✋ ${o.userData.pick.name} səndədir! "At" düyməsi ilə at.`);
   send({ type: 'action', action: 'grab' });
 }
 function drop(throwIt) {
   const o = held;
   if (!o) return;
+  const sp = o.userData.pick.sport;
+  if (throwIt && sp === 'basketbol') {
+    held = null;
+    relaxAvatar(avatar);
+    if (throwToHoop(o)) return;
+    held = o;
+  }
+  if (throwIt && sport && sp === sport.kind && sportServe()) return;
   held = null;
   avatar.userData.arms[1].rotation.x = 0;
   avatar.userData.elbows[1].rotation.x = 0;
@@ -2699,6 +2709,371 @@ function checkScore(o, v) {
     }
   }
 }
+// ---------- İdman: basketbolda səbətə atmaq, voleybol və tennis oyunu ----------
+const GRAV = 9.8;
+/** Top A nöqtəsindən B-yə T saniyəyə çatsın deyə sürət. */
+function launchVel(a, b, T) {
+  return new THREE.Vector3((b.x - a.x) / T, (b.y - a.y) / T + 0.5 * GRAV * T, (b.z - a.z) / T);
+}
+/** Basketbol: topu ən yaxın səbətə tullayır (yaxından daha dəqiq). */
+function throwToHoop(o) {
+  const p = avatar.position;
+  let best = null;
+  let bd = 11;
+  for (const h of school.hoops) {
+    const d = Math.hypot(h.x - p.x, h.z - p.z);
+    if (d < bd) {
+      bd = d;
+      best = h;
+    }
+  }
+  if (!best) return false;
+  avatar.rotation.y = Math.atan2(best.x - p.x, best.z - p.z);
+  const from = worldPos(o);
+  const err = bd < 3 ? 0.08 : Math.min(0.5, bd * 0.045);
+  const ang = Math.random() * Math.PI * 2;
+  const r = Math.random() * err;
+  const to = new THREE.Vector3(best.x + Math.cos(ang) * r, best.y + 0.05, best.z + Math.sin(ang) * r);
+  school.group.attach(o);
+  // Hündür qövs: top səbətdən ~1 m yuxarı qalxıb yuxarıdan düşür
+  const apex = Math.max(to.y, from.y) + 1.0;
+  const tUp = Math.sqrt((2 * (apex - from.y)) / GRAV);
+  const tDown = Math.sqrt((2 * (apex - to.y)) / GRAV);
+  o.userData.vel = launchVel(from, to, tUp + tDown);
+  flying.add(o);
+  throwUntil = nowS() + 0.5;
+  bubble(bd < 3 ? '🏀 Yaxından atdın!' : '🏀 Uzaqdan atdın!');
+  send({ type: 'action', action: 'throw' });
+  return true;
+}
+let throwUntil = 0;
+
+/** Raketka: tutacaq, çənbər, tor. */
+function makeRacket() {
+  const g = new THREE.Group();
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.24, 8), new THREE.MeshStandardMaterial({ color: '#263238' }));
+  handle.position.y = -0.1;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.012, 6, 20), new THREE.MeshStandardMaterial({ color: '#E53935' }));
+  ring.scale.set(1, 1.3, 1);
+  ring.position.y = -0.37;
+  ring.rotation.y = Math.PI / 2;
+  const net = new THREE.Mesh(new THREE.CircleGeometry(0.115, 16), new THREE.MeshStandardMaterial({ color: '#FFFFFF', transparent: true, opacity: 0.45, side: THREE.DoubleSide }));
+  net.scale.set(1, 1.3, 1);
+  net.position.y = -0.37;
+  net.rotation.y = Math.PI / 2;
+  g.add(handle, ring, net);
+  return g;
+}
+
+let sport = null; // { court, kind, ball, opp, state, ... }
+const SPORT = {
+  voleybol: { hitY: 2.0, netH: 2.4, T: 1.6, reach: 1.7, icon: '🏐', win: 5 },
+  tennis: { hitY: 0.9, netH: 0.95, T: 1.05, reach: 1.8, icon: '🎾', win: 5 },
+};
+function sportCourt(kind) {
+  return school.courts.find((c) => c.def.id === kind);
+}
+function startSport(kind) {
+  const court = sportCourt(kind);
+  if (!court || !court.geo) return;
+  const ball = school.pickables.find((o) => o.userData.pick.sport === kind);
+  if (!ball) return;
+  const look = { ...mateLooks[kind === 'tennis' ? 3 : 0] };
+  delete look.bag;
+  const opp = buildAvatar(look);
+  school.group.add(opp);
+  const { cx, cz, d } = court.geo;
+  const pSide = Math.sign(avatar.position.z - cz) || 1;
+  opp.position.set(cx, 0, cz - pSide * d * 0.3);
+  opp.rotation.y = pSide > 0 ? 0 : Math.PI;
+  let racket = null;
+  let oppRacket = null;
+  if (kind === 'tennis') {
+    racket = makeRacket();
+    avatar.userData.hands[1].add(racket);
+    oppRacket = makeRacket();
+    opp.userData.hands[1].add(oppRacket);
+  }
+  const score = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false }));
+  score.position.set(cx, SPORT[kind].netH + 1.4, cz);
+  scene.add(score);
+  sport = { kind, court, ball, opp, racket, oppRacket, score, me: 0, them: 0, state: 'idle', pSide, v: new THREE.Vector3(), t: 0, bounced: 0, juggle: 0, swingT: 0, oppSwingT: 0, oppGo: null };
+  setSportScore();
+  bubble(kind === 'tennis' ? '🎾 Raketka əlindədir! Topu götür və "Servis" bas.' : '🏐 Topu götür: "Servis" ilə oyna, "Çilə" ilə topu havada saxla.');
+}
+function stopSport() {
+  if (!sport) return;
+  const s = sport;
+  if (s.racket) s.racket.removeFromParent();
+  s.opp.removeFromParent();
+  s.score.removeFromParent();
+  if (s.state !== 'idle' && s.ball.parent) {
+    // Top yerə düşür, yenə götürmək olar
+    s.ball.userData.vel = s.v.clone();
+    flying.add(s.ball);
+  }
+  sport = null;
+  $('actHit').style.display = 'none';
+}
+function setSportScore() {
+  const s = sport;
+  setChatText(s.score, `${SPORT[s.kind].icon} Sən ${s.me} : ${s.them} ${s.kind === 'tennis' ? 'Tural' : 'Ləman'}`, '#FFFDE7', 4.6);
+}
+/** Topu uçur: from → to, T saniyə; torun üstündən keçənə qədər T artır. */
+function sportFly(from, to, T, netH) {
+  const s = sport;
+  const cz = s.court.geo.cz;
+  let v = launchVel(from, to, T);
+  for (let k = 0; k < 8; k++) {
+    if ((from.z - cz) * (to.z - cz) >= 0 || Math.abs(v.z) < 0.01) break;
+    const tc = (cz - from.z) / v.z;
+    const yc = from.y + v.y * tc - 0.5 * GRAV * tc * tc;
+    if (yc > netH + 0.3) break;
+    T += 0.15;
+    v = launchVel(from, to, T);
+  }
+  s.ball.position.copy(from);
+  s.v.copy(v);
+  s.bounced = 0;
+  return T;
+}
+/** Rəqibin yarısında təsadüfi nöqtə (və ya oyunçunun yanında). */
+function sportTarget(toPlayer) {
+  const s = sport;
+  const { cx, cz, w, d } = s.court.geo;
+  const conf = SPORT[s.kind];
+  const side = toPlayer ? s.pSide : -s.pSide;
+  if (toPlayer) {
+    const p = avatar.position;
+    const x = THREE.MathUtils.clamp(p.x + (Math.random() - 0.5) * 3, cx - w / 2 + 1, cx + w / 2 - 1);
+    const z = THREE.MathUtils.clamp(p.z + (Math.random() - 0.5) * 3, Math.min(cz + side * 1.5, cz + side * (d / 2 - 1)), Math.max(cz + side * 1.5, cz + side * (d / 2 - 1)));
+    return new THREE.Vector3(x, s.kind === 'tennis' ? 0.08 : conf.hitY - 0.3, z);
+  }
+  const x = cx + (Math.random() - 0.5) * (w - 3);
+  const z = cz + side * (2 + Math.random() * (d / 2 - 4));
+  return new THREE.Vector3(x, s.kind === 'tennis' ? 0.08 : conf.hitY, z);
+}
+/** Oyunçu topu vurur: servis, qaytarma və ya çiləmə. */
+function sportHit() {
+  const s = sport;
+  if (!s) return;
+  const conf = SPORT[s.kind];
+  const b = s.ball.position;
+  const p = avatar.position;
+  const near = Math.hypot(b.x - p.x, b.z - p.z) < conf.reach && b.y < conf.hitY + 1.2;
+  s.swingT = nowS() + 0.35;
+  if (s.state === 'juggle') {
+    if (!near || b.y > 2.2) return;
+    s.juggle++;
+    sfx.door();
+    s.ball.position.set(p.x, Math.max(b.y, 1.2), p.z);
+    s.v.set((Math.random() - 0.5) * 0.4, 5.2, (Math.random() - 0.5) * 0.4);
+    bubble(`🏐 Çilədin: ${s.juggle}`);
+    return;
+  }
+  if (s.state !== 'incoming') return;
+  const ready = s.kind === 'tennis' ? s.bounced === 1 : s.v.y < 0;
+  if (!near || !ready) {
+    if (nowS() > (s.waitMsg || 0)) bubble('⏳ Gözlə, top yaxınlaşsın!');
+    s.waitMsg = nowS() + 3;
+    return;
+  }
+  sfx.door();
+  const to = sportTarget(false);
+  const from = new THREE.Vector3(b.x, Math.max(b.y, 0.5), b.z);
+  s.T = sportFly(from, to, conf.T * (s.kind === 'tennis' ? 1 : 1), conf.netH);
+  s.t = 0;
+  s.state = 'outgoing';
+  s.oppGo = oppSpot(to);
+  avatar.rotation.y = s.pSide > 0 ? Math.PI : 0;
+}
+/** Rəqibin topu qarşılayacağı yer. */
+function oppSpot(to) {
+  const s = sport;
+  if (s.kind !== 'tennis') return new THREE.Vector3(to.x, 0, to.z);
+  // Tennisdə top yerə dəyib qalxanda vurulur: bir az arxada dayanır
+  return new THREE.Vector3(to.x + s.v.x * 0.35, 0, to.z + s.v.z * 0.35);
+}
+function sportServe() {
+  const s = sport;
+  if (!s || held !== s.ball) return false;
+  const conf = SPORT[s.kind];
+  held = null;
+  relaxAvatar(avatar);
+  school.group.attach(s.ball);
+  const p = avatar.position;
+  const from = new THREE.Vector3(p.x, conf.hitY + 0.4, p.z);
+  const to = sportTarget(false);
+  s.T = sportFly(from, to, conf.T + 0.2, conf.netH);
+  s.t = 0;
+  s.state = 'outgoing';
+  s.oppGo = oppSpot(to);
+  s.swingT = nowS() + 0.35;
+  sfx.door();
+  bubble(`${conf.icon} Servis!`);
+  return true;
+}
+function sportJuggle() {
+  const s = sport;
+  if (!s || held !== s.ball || s.kind !== 'voleybol') return;
+  held = null;
+  relaxAvatar(avatar);
+  school.group.attach(s.ball);
+  s.ball.position.set(avatar.position.x, 1.3, avatar.position.z);
+  s.v.set(0, 5.2, 0);
+  s.state = 'juggle';
+  s.juggle = 0;
+  s.swingT = nowS() + 0.35;
+  sfx.door();
+}
+function sportPoint(mine) {
+  const s = sport;
+  if (mine) s.me++;
+  else s.them++;
+  setSportScore();
+  s.state = 'idle';
+  s.ball.userData.vel = s.v.clone().multiplyScalar(0.3);
+  flying.add(s.ball);
+  if (mine) {
+    bubble(`⭐ Xal qazandın! ${s.me} : ${s.them}`);
+    send({ type: 'point' });
+  } else bubble(`😮 Top düşdü. ${s.me} : ${s.them}. Topu götür, yenə servis et!`);
+  // Top bir azdan yenə uşağın əlinə qayıdır: servis etmək asandır
+  setTimeout(() => {
+    if (sport !== s || held || s.state !== 'idle') return;
+    flying.delete(s.ball);
+    avatar.userData.hands[1].attach(s.ball);
+    s.ball.position.set(0, -0.1 - s.ball.userData.pick.r, 0.06);
+    held = s.ball;
+    bubble(`${SPORT[s.kind].icon} Top səndədir. "Servis" bas!`);
+  }, 1600);
+  const win = SPORT[s.kind].win;
+  if (s.me >= win || s.them >= win) {
+    bubble(s.me > s.them ? `🏆 Qalib gəldin! ${s.me} : ${s.them}` : `👏 Yaxşı oyun idi! ${s.me} : ${s.them}. Yenə oynayaq!`);
+    s.me = 0;
+    s.them = 0;
+    setTimeout(() => sport && setSportScore(), 2500);
+  }
+}
+function updateSport(dt, t, mv) {
+  // Meydançaya girəndə/çıxanda oyun başlayır/bitir
+  const inCourt = currentRoom && currentRoom.kind === 'court' && SPORT[currentRoom.def.id] ? currentRoom.def.id : null;
+  if (sport && sport.kind !== inCourt) {
+    // Meydançanın kənarına çıxanda dərhal bitmir, 4 metrdən uzaqda bitir
+    const bb = sport.court.bounds;
+    const p = avatar.position;
+    if (p.x < bb.minX - 4 || p.x > bb.maxX + 4 || p.z < bb.minZ - 4 || p.z > bb.maxZ + 4 || curFloor !== 0) stopSport();
+  }
+  if (!sport && inCourt) startSport(inCourt);
+  // Basketbol atışı: qollar yuxarı
+  if (nowS() < throwUntil) {
+    avatar.userData.arms.forEach((a) => (a.rotation.x = -2.6));
+  }
+  if (!sport) return;
+  const s = sport;
+  const conf = SPORT[s.kind];
+  const ball = s.ball;
+  const opp = s.opp;
+  const ou = opp.userData;
+  // Rəqib: topa tərəf qaçır
+  let oSpeed = 0;
+  if (s.oppGo) {
+    const dx = s.oppGo.x - opp.position.x;
+    const dz = s.oppGo.z - opp.position.z;
+    const dd = Math.hypot(dx, dz);
+    if (dd > 0.1) {
+      const st = Math.min(dd, 4.5 * dt);
+      opp.position.x += (dx / dd) * st;
+      opp.position.z += (dz / dd) * st;
+      oSpeed = 1.5;
+    }
+  }
+  opp.rotation.y = s.pSide > 0 ? 0 : Math.PI;
+  animateAvatar(opp, dt, oSpeed, t);
+  if (t < s.oppSwingT) swingPose(opp, s.kind, s.oppSwingT - t);
+  if (t < s.swingT) swingPose(avatar, s.kind, s.swingT - t);
+  // "Vur" düyməsi
+  const flyingBall = s.state === 'incoming' || s.state === 'juggle';
+  $('actHit').style.display = flyingBall ? 'flex' : 'none';
+  if (s.state === 'idle') return;
+  // Top uçur
+  s.t += dt;
+  s.v.y -= GRAV * dt;
+  ball.position.addScaledVector(s.v, dt);
+  ball.rotation.x += dt * 8;
+  const r = ball.userData.pick.r;
+  if (ball.position.y < r) {
+    ball.position.y = r;
+    if (s.kind === 'tennis' && s.bounced === 0 && s.state !== 'juggle') {
+      s.bounced = 1;
+      s.v.y = Math.abs(s.v.y) * 0.72;
+      s.v.x *= 0.85;
+      s.v.z *= 0.85;
+      sfx.pen();
+    } else {
+      // Top yerə düşdü
+      if (s.state === 'juggle') {
+        bubble(`🏐 Topu ${s.juggle} dəfə çilədin!`);
+        s.state = 'idle';
+        ball.userData.vel = new THREE.Vector3();
+        flying.add(ball);
+      } else sportPoint(s.state === 'outgoing' || s.state === 'missed');
+      return;
+    }
+  }
+  if (s.state === 'outgoing') {
+    // Rəqib qarşılayır
+    const ready = s.kind === 'tennis' ? s.bounced === 1 && s.v.y < 0.5 : s.v.y < 0 && ball.position.y < conf.hitY + 0.3;
+    const d = Math.hypot(ball.position.x - opp.position.x, ball.position.z - opp.position.z);
+    if (ready && d < 1.3) {
+      if (Math.random() < 0.18) {
+        // Rəqib səhv etdi: top keçir
+        s.state = 'missed';
+        return;
+      }
+      s.oppSwingT = t + 0.35;
+      sfx.door();
+      const to = sportTarget(true);
+      s.T = sportFly(ball.position.clone(), to, conf.T + 0.25, conf.netH);
+      s.t = 0;
+      s.state = 'incoming';
+      s.oppGo = null;
+      s.aim = s.kind === 'tennis' ? new THREE.Vector3(to.x + s.v.x * 0.35, 0, to.z + s.v.z * 0.35) : to.clone();
+      const g = s.court.geo;
+      s.aim.x = THREE.MathUtils.clamp(s.aim.x, g.cx - g.w / 2 + 0.5, g.cx + g.w / 2 - 0.5);
+      s.aim.z = THREE.MathUtils.clamp(s.aim.z, g.cz - g.d / 2 + 0.5, g.cz + g.d / 2 - 0.5);
+    }
+  } else if (s.state === 'incoming') {
+    // Joystik toxunulmayıbsa, uşaq özü topa tərəf yeriyir
+    if (mv.mag < 0.1 && s.aim) {
+      const dx = s.aim.x - avatar.position.x;
+      const dz = s.aim.z - avatar.position.z;
+      const dd = Math.hypot(dx, dz);
+      if (dd > 0.5) {
+        const st = Math.min(dd - 0.5, 3.2 * dt);
+        avatar.position.x += (dx / dd) * st;
+        avatar.position.z += (dz / dd) * st;
+      }
+    }
+  }
+  // Meydançadan çox uzağa getdi
+  const { cx, cz, w, d } = s.court.geo;
+  if (Math.abs(ball.position.x - cx) > w / 2 + 6 || Math.abs(ball.position.z - cz) > d / 2 + 6) sportPoint(s.state === 'outgoing' || s.state === 'missed');
+}
+/** Vuruş hərəkəti: voleybolda iki əl yuxarı, tennisdə raketka ilə yelləmə. */
+function swingPose(a, kind, left) {
+  const u = a.userData;
+  const k = 1 - left / 0.35;
+  if (kind === 'tennis') {
+    u.arms[1].rotation.x = -1.2;
+    u.arms[1].rotation.y = 1.3 - k * 2.6;
+    u.elbows[1].rotation.x = -0.3;
+  } else {
+    u.arms.forEach((ar) => (ar.rotation.x = -2.9 + k * 0.4));
+    u.elbows.forEach((e) => (e.rotation.x = 0));
+  }
+}
+
 // Şkaflar: yaxınlaşanda aç/bağla, əldəki əşyanı içinə qoy
 function nearbyLocker() {
   const f = school.floors[curFloor];
@@ -2753,7 +3128,7 @@ function updateActions() {
   const near = !held && nearbyPickable();
   const lk = nearbyLocker();
   const lo = lk ? (lk.userData.locker.open ? (held ? 'put' : 'close') : 'open') : '';
-  const st = `${running}|${!!sitting}|${!!held}|${!!near}|${lo}`;
+  const st = `${running}|${!!sitting}|${!!held}|${!!near}|${lo}|${!!sport}|${held && held.userData.pick ? held.userData.pick.sport : ''}`;
   if (st === actState) return;
   actState = st;
   $('actRun').classList.toggle('on', running);
@@ -2762,6 +3137,9 @@ function updateActions() {
   $('actGrab').innerHTML = held ? '⬇️<small>Qoy</small>' : '✋<small>Götür</small>';
   $('actGrab').classList.toggle('hint', !!near);
   $('actThrow').style.display = held ? 'flex' : 'none';
+  const hs = held && held.userData.pick.sport;
+  $('actThrow').innerHTML = hs === 'basketbol' ? '🏀<small>Səbətə at</small>' : sport && hs === sport.kind ? `${SPORT[hs].icon}<small>Servis</small>` : '🤾<small>At</small>';
+  $('actJuggle').style.display = sport && sport.kind === 'voleybol' && held === sport.ball ? 'flex' : 'none';
   $('actLocker').style.display = lo ? 'flex' : 'none';
   $('actLocker').innerHTML = lo === 'put' ? '📥<small>Şkafa qoy</small>' : lo === 'close' ? '🗄️<small>Bağla</small>' : '🗄️<small>Aç</small>';
 }
@@ -2778,6 +3156,8 @@ onAct('actSit', sitDown);
 onAct('actGrab', grab);
 onAct('actThrow', () => drop(true));
 onAct('actLocker', useLocker);
+onAct('actHit', sportHit);
+onAct('actJuggle', sportJuggle);
 onAct('actWave', () => {
   waveUntil = performance.now() / 1000 + 1.6;
   send({ type: 'action', action: 'wave' });
@@ -3174,6 +3554,11 @@ window.game = {
     goToRoom,
     houseAction,
     useLocker,
+    sport: () => sport && { state: sport.state, me: sport.me, them: sport.them, bounced: sport.bounced, ball: sport.ball.position.toArray().map((v) => +v.toFixed(2)), opp: [sport.opp.position.x, sport.opp.position.z] },
+    sportHit,
+    sportJuggle,
+    drop,
+    grab,
     pointing: () => !!(homeRoom && homeRoom.pointUntil && nowS() < homeRoom.pointUntil),
     teacher: () => homeRoom && { x: homeRoom.teacher.position.x, z: homeRoom.teacher.position.z, r: homeRoom.teacher.rotation.y },
     lockers: () => school.floors[0].lockers.map((l) => ({ x: l.userData.locker.x, z: l.userData.locker.z, open: l.userData.locker.open })),

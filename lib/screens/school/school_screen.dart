@@ -190,6 +190,8 @@ class _SchoolScreenState extends State<SchoolScreen> {
         _menu();
       case 'score':
         Speech.instance.enqueue([m['sport'] == 'futbol' ? spGoal : spBasket]);
+      case 'point':
+        Speech.instance.enqueue([spPoint]);
       case 'floor':
         Speech.instance.enqueue([Phrases.praise(0)]);
       case 'say':

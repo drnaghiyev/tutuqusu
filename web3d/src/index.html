@@ -44,7 +44,9 @@
   #acts button.on { background: #26A69A; }
   #acts button.on small { color: #fff; }
   #acts button.hint { background: #FFF59D; animation: pulse 1s infinite; }
-  #actThrow, #actLocker { display: none; }
+  #actThrow, #actLocker, #actJuggle { display: none; }
+  #actHit { display: none; position: fixed; right: 40px; bottom: 120px; width: 120px; height: 120px; border-radius: 50%; border: 0; background: #FF7043; color: #fff; font: inherit; font-size: 44px; font-weight: 900; z-index: 7; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 6px 0 #BF360C; }
+  #actHit small { font-size: 20px; }
   @keyframes pulse { 50% { transform: scale(1.08); } }
   body.inroom #acts { bottom: 190px; }
   #night { position: fixed; inset: 0; background: radial-gradient(circle at 50% 40%, #283593, #0B0F2E 70%); opacity: 0; pointer-events: none;
@@ -148,9 +150,11 @@
   <button id="actSit">🪑<small>Otur</small></button>
   <button id="actGrab">✋<small>Götür</small></button>
   <button id="actThrow">🤾<small>At</small></button>
+  <button id="actJuggle">🙌<small>Çilə</small></button>
   <button id="actLocker">🗄️<small>Şkaf</small></button>
   <button id="actWave">👋<small>Salam</small></button>
 </div>
+<button id="actHit">💥<small>Vur</small></button>
 <div id="panel"></div>
 <div id="talk"><div id="talkQ"></div><div id="talkV"></div><div id="talkO"></div><button id="talkX">Sonra 👋</button></div>
 <button id="clock"></button>

@@ -890,7 +890,7 @@ function addCourts(defs, { group, box, colliders, goals, hoops }) {
       const ball = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 12), mat('#FFFFFF'));
       ball.position.set(cx + 1, 0.22, cz + 3);
       ball.castShadow = true;
-      ball.userData.pick = { name: 'Futbol topu', r: 0.22, kick: true };
+      ball.userData.pick = { name: 'Futbol topu', r: 0.22, kick: true, sport: 'futbol' };
       group.add(ball);
       goals.push({ x: cx, z: cz - d / 2, dir: -1 }, { x: cx, z: cz + d / 2, dir: 1 });
     } else if (def.id === 'basketbol') {
@@ -915,7 +915,7 @@ function addCourts(defs, { group, box, colliders, goals, hoops }) {
       const ball = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), mat('#E65100'));
       ball.position.set(cx - 1, 0.24, cz + 1);
       ball.castShadow = true;
-      ball.userData.pick = { name: 'Basketbol topu', r: 0.24 };
+      ball.userData.pick = { name: 'Basketbol topu', r: 0.24, sport: 'basketbol' };
       group.add(ball);
     } else if (def.id === 'voleybol' || def.id === 'tennis') {
       const tennis = def.id === 'tennis';
@@ -938,7 +938,7 @@ function addCourts(defs, { group, box, colliders, goals, hoops }) {
       const ball = new THREE.Mesh(new THREE.SphereGeometry(tennis ? 0.08 : 0.2, 12, 10), mat(tennis ? '#C6FF00' : '#FFF59D'));
       ball.position.set(cx + 1, tennis ? 0.08 : 0.2, cz + 3);
       ball.castShadow = true;
-      ball.userData.pick = { name: tennis ? 'Tennis topu' : 'Voleybol topu', r: tennis ? 0.08 : 0.2 };
+      ball.userData.pick = { name: tennis ? 'Tennis topu' : 'Voleybol topu', r: tennis ? 0.08 : 0.2, sport: def.id };
       group.add(ball);
     }
     // Lövhə
@@ -949,6 +949,7 @@ function addCourts(defs, { group, box, colliders, goals, hoops }) {
       def,
       kind: 'court',
       floor: 0,
+      geo: { cx, cz, w, d },
       bounds: { minX: cx - w / 2 - 1, maxX: cx + w / 2 + 1, minZ: cz - d / 2 - 1, maxZ: cz + d / 2 + 1 },
       center: new THREE.Vector3(cx, 0, cz + d / 4),
       entry: new THREE.Vector3(cx + (cx < 0 ? w / 2 + 2 : -w / 2 - 2), 0, cz),
