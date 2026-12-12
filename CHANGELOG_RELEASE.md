@@ -1,16 +1,25 @@
-## Tutuquşu 0.10.0 — fon musiqisi, toqquşma və təbii səslərə hazırlıq
+## Tutuquşu 0.11.0 — əsl məktəb günü: cədvəl, 20 suallıq dərslər, yeməkxana
 
-**Fon musiqisi**
-- Məktəbdə sakit və şən fon musiqisi çalır.
-- Sinifdə dərs başlayanda, başqa oyuna və ya dərsə girəndə, tətbiq arxa fona keçəndə musiqi susur.
-- Personaj danışanda musiqi bir az alçalır.
-- Valideyn bölməsində "Fon musiqisi" ilə söndürmək olur.
+**Dərs cədvəli və zənglər**
+- Hər günün öz cədvəli var, məsələn 1-ci dərs Azərbaycan dili, 2-ci Riyaziyyat, sonra İnformatika və s. Cədvəl sinfə görə dəyişir.
+- Yuxarıdakı saata toxunanda günün cədvəli vaxtları ilə açılır.
+- Zəng vurulur, uşaqlar sinfə gedir. Dərs bitəndə tənəffüs olur, sonra növbəti zəng vurulur.
+- 2-ci dərsdən sonra böyük tənəffüs olur və hamı yeməkxanaya gedir.
 
-**Personajlar bir-birinin içindən keçmir**
-- Uşaq şagirdlərin içindən keçə bilmir.
-- Şagirdlər də bir-birinə və uşağa dəyəndə dayanır, kənara çəkilib yollarına davam edirlər.
+**Dərslər**
+- Hər dərsdə 20 sual var.
+- Suallar uşağın sinfinə və həmin dərsin fənninə uyğundur. 7-ci sinifdə 1-ci sinif sualları gəlmir, məsələn nitq hissələri, kəsrlər, tənliklər, coğrafiya verilir.
+- Hər 3 sualdan birini sinif yoldaşı əl qaldırıb cavablayır.
+- Riyaziyyat, informatika, coğrafiya və idman müəllimi kişidir, digərləri qadın.
+- İdman dərsində hamı futbol meydançasına çıxır və hərəkət məşqləri edilir.
+- Sonuncu dərsdən sonra ev tapşırığı verilir. "📒" düyməsi günün fənlərindən 10 sual açır.
 
-**Təbii səslər (OpenAI)**
-- Səs yaradıcısı OpenAI gpt-4o-mini-tts ilə işləyə bilir: müəllimlər böyük səsi, şagirdlər isə uşaq səsi ilə danışır.
-- Valideyn bölməsində səslərin süni intellektlə yaradıldığı yazılıb.
+**Yeməkxana və bufet**
+- 1-ci mərtəbədə masaları, boşqabları və bufeti olan yeməkxana var.
+- Nahar etmək, çay içmək, alma yemək olur. Personaj əşyanı əlində tutub ağzına aparır.
+
+**Digər**
+- Zəng vurulanda və dərs vaxtı dəhlizdə uşaqlar sual vermir.
+- Fon musiqisi yenidən yazıldı: indi daha yumşaq və sakitdir.
+- Səslər ayrıldı: oğlanlar oğlan səsi ilə, qızlar qız səsi ilə, müəllimlər isə kişi və qadın səsi ilə danışır.
 

@@ -71,16 +71,32 @@ void main() {
     }
   });
 
-  test('sinif dərsi: hər sinif üçün 6 sual, düz cavab variantlardadır', () {
+  test('məktəb günü: hər sinif və gün üçün dərslər, 20 sual, düz cavab variantlarda', () {
     for (var g = 0; g <= 7; g++) {
-      final l = classLesson(g);
-      expect(l.length, 6);
-      for (final q in l) {
-        final opts = q['options'] as List;
-        expect(opts.toSet().length, opts.length, reason: '$g $opts');
-        expect(opts[q['correct'] as int], q['answer']);
-        expect((q['targets'] as List), isNotEmpty);
+      for (var wd = 1; wd <= 7; wd++) {
+        final day = schoolDay(g, now: DateTime(2026, 12, 6 + wd));
+        final lessons = day['lessons'] as List;
+        expect(lessons, isNotEmpty);
+        for (final l in lessons.cast<Map>()) {
+          final qs = (l['questions'] as List).cast<Map>();
+          if (l['pe'] == true) continue;
+          expect(qs.length, 20, reason: '$g $wd ${l['id']}');
+          for (final q in qs) {
+            final opts = q['options'] as List;
+            expect(opts[q['correct'] as int], q['answer']);
+          }
+        }
       }
     }
+    // 7-ci sinifdə 1-ci sinif hesabı olmasın: riyaziyyat sualları böyük ədədlərlə
+    final g7 = lessonQuestions('riyaziyyat', 7);
+    expect(
+      g7.any(
+        (q) =>
+            (q['prompt'] as String).contains('×') ||
+            (q['prompt'] as String).contains('x'),
+      ),
+      isTrue,
+    );
   });
 }

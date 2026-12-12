@@ -524,7 +524,10 @@ List<Phrase> schoolPhrases() => [
   npcHi,
   npcRight,
   npcWrong,
-  for (final q in _npcPool(7)) kidAsk(q),
+  npcHiB,
+  npcRightB,
+  npcWrongB,
+  for (final q in _npcPool(7)) ...[kidAsk(q), kidAsk(q, boy: true)],
   qNext,
   qOdd,
   qRepeat,
@@ -739,11 +742,18 @@ const bioQuestions = [
 ];
 
 // ---------- Həyətdəki və dəhlizdəki uşaqların sualları ----------
-// Şagird personajların səsi: uşaq səsi
+// Şagird personajların səsi: qız (kid) və oğlan (boy) uşaq səsi
 const npcHi = Phrase('kid_hi', 'Salam! Sənə bir sual verim?', voice: 'kid');
 const npcRight = Phrase('kid_right', 'Düzdür! Afərin sənə!', voice: 'kid');
 const npcWrong = Phrase('kid_wrong', 'Yox, bir də fikirləş.', voice: 'kid');
-Phrase kidAsk(LifeQ q) => Phrase('kid_${q.id}', q.question, voice: 'kid');
+const npcHiB = Phrase('kidb_hi', 'Salam! Sənə bir sual verim?', voice: 'boy');
+const npcRightB = Phrase('kidb_right', 'Düzdür! Afərin sənə!', voice: 'boy');
+const npcWrongB = Phrase('kidb_wrong', 'Yox, bir də fikirləş.', voice: 'boy');
+Phrase kidAsk(LifeQ q, {bool boy = false}) => Phrase(
+  boy ? 'kidb_${q.id}' : 'kid_${q.id}',
+  q.question,
+  voice: boy ? 'boy' : 'kid',
+);
 List<LifeQ> _npcPool(int grade) => [
   ...lifeQuestions.where((q) => q.minGrade <= grade),
   if (grade >= 5) ...geoQuestions.where((q) => q.minGrade <= grade),
@@ -759,5 +769,6 @@ List<Map<String, Object>> npcQuestions(int grade) => [
       'options': q.options,
       'correct': q.correct,
       'audio': kidAsk(q).id,
+      'audioB': kidAsk(q, boy: true).id,
     },
 ];

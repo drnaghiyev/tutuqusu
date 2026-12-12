@@ -467,6 +467,7 @@ function updateSchool(dt, t) {
   if (sitting) sitPose(avatar);
   else animateAvatar(avatar, dt, mv.mag * (running ? 1.7 : 1), t);
   if (held) holdPose(avatar);
+  eatPose(t);
   stairStep(dt);
   updateBalls(dt, mv);
   updateActions();
@@ -727,11 +728,11 @@ function updateNpcs(dt, t) {
     if (u.q && !u.said && dist < 8 && !talk && t > chatSayAt) {
       u.said = true;
       chatSayAt = t + 12;
-      send({ type: 'say', ids: [u.q.audio] });
+      send({ type: 'say', ids: [isBoy(n.userData.cfg) ? u.q.audioB || u.q.audio : u.q.audio] });
     }
     const spr = chatSprite(u);
     const phase = Math.floor((t - u.chatStart) / 2.4) % 2; // 0: sual, 1: cavab
-    if (u.q && dist < 14 && !talk) {
+    if (u.q && dist < 14 && !talk && !bellState.active && !lesson) {
       const speaker = phase ? mate : n;
       if (phase) setChatText(spr, '💡 ' + short(String(u.q.options[u.q.correct])), '#E8F5E9');
       else setChatText(spr, '❓ ' + short(u.q.q), '#FFFFFF');
@@ -753,7 +754,8 @@ function updateNpcs(dt, t) {
     if (n.userData.floor !== curFloor || Math.hypot(n.position.x - p.x, n.position.z - p.z) > 4.5) closeTalk();
     return;
   }
-  if (!npcQs.length || t < talkCooldown || fading || sitting) return;
+  // Zəng vurulanda və dərs vaxtı uşaqlar sual vermir
+  if (!npcQs.length || t < talkCooldown || fading || sitting || bellState.active || lesson) return;
   let best = null;
   let bd = 2.3;
   for (const n of allNpcs) {
@@ -800,7 +802,9 @@ function openTalk(n, t) {
     box.appendChild(b);
   }
   $('talk').style.display = 'block';
-  send({ type: 'say', ids: ['kid_hi', q.audio] });
+  const boy = isBoy(n.userData.cfg);
+  talk.boy = boy;
+  send({ type: 'say', ids: [boy ? 'kidb_hi' : 'kid_hi', boy ? q.audioB || q.audio : q.audio] });
 }
 
 function answerTalk(k, btn) {
@@ -812,7 +816,7 @@ function answerTalk(k, btn) {
     talk.npc.userData.waveUntil = nowS() + 1.2;
     talk.speakUntil = nowS() + 3;
     setChatText(talkSpr, '⭐ Afərin, düzdür!', '#E8F5E9', 2.4);
-    send({ type: 'npc', correct: true });
+    send({ type: 'npc', correct: true, boy: talk.boy });
     bubble('⭐ Afərin! Düz cavab!');
     setTimeout(() => closeTalk(12), 1400);
   } else {
@@ -821,7 +825,7 @@ function answerTalk(k, btn) {
     talk.tries++;
     talk.speakUntil = nowS() + 2;
     setChatText(talkSpr, '🤔 Yox, bir də fikirləş', '#FFEBEE', 2.4);
-    send({ type: 'npc', correct: false });
+    send({ type: 'npc', correct: false, boy: talk.boy });
     if (talk.tries >= 2) {
       talk.done = true;
       const right = [...$('talkO').children].find((b) => b.textContent === String(q.options[q.correct]));
@@ -846,8 +850,7 @@ $('talkX').addEventListener('click', (e) => {
   closeTalk();
 });
 
-// ================= Zəng və sinif dərsi =================
-// Zəng vurulanda sinif yoldaşları həyətdən sinfə girib oturur, müəllim dərs keçir.
+// ================= Məktəb günü: cədvəl, zəng, dərs, tənəffüs, yeməkxana =================
 const mateNames = ['Aysel', 'Murad', 'Nərmin', 'Elvin', 'Ləman', 'Tural', 'Zəhra', 'Kamran'];
 const mateLooks = [
   { hair: 'ponytail', hairColor: '#4E342E', shirt: '#F48FB1', pants: '#3949AB', shoes: '#FFFFFF', accessory: 'bow' },
@@ -859,48 +862,99 @@ const mateLooks = [
   { hair: 'ponytail', hairColor: '#A1887F', shirt: '#4DB6AC', pants: '#6D4C41', shoes: '#F06292' },
   { hair: 'short', hairColor: '#8D6E63', shirt: '#FFD54F', pants: '#1A237E', shoes: '#FFFFFF', accessory: 'cap' },
 ];
+const maleTeacherLook = { hair: 'short', hairColor: '#424242', shirt: '#546E7A', pants: '#263238', shoes: '#3E2723', skin: '#E0AC69', accessory: 'glasses' };
+/** Saç düzümünə görə: oğlan, yoxsa qız? (səs seçimi üçün) */
+const isBoy = (look) => !['ponytail', 'long', 'buns'].includes((look && look.hair) || 'short');
+
 let mates = [];
 let homeRoom = null;
+let canteen = null;
 let homeSeats = [];
+let canteenSeats = [];
 let playerSeat = null;
-let lessonData = [];
+let day = { lessons: [] };
+let dayIdx = 0;
+let dayPhase = 'morning'; // morning | break | lunch | done
 const bellState = { active: false, next: 0 };
 let lesson = null;
 let lessonTok = 0;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const curLesson = () => day.lessons[dayIdx];
 
 function setupClass(data) {
-  lessonData = data.classLesson || [];
+  day = data.day || { lessons: [] };
+  dayIdx = 0;
+  dayPhase = 'morning';
   mates = [];
   lesson = null;
   lessonTok++;
   bellState.active = false;
-  bellState.next = nowS() + 75;
-  $('lesson').style.display = 'none';
-  $('bellGo').style.display = 'none';
+  bellState.next = nowS() + 60;
+  for (const id of ['lesson', 'bellGo', 'hwBtn']) $(id).style.display = 'none';
   homeRoom = school.floors[0].rooms.find((r) => r.def.id === 'sinif') || null;
+  canteen = school.floors[0].rooms.find((r) => r.def.id === 'yemekxana') || null;
   $('bellBtn').style.display = homeRoom ? 'block' : 'none';
+  $('clock').style.display = homeRoom && day.lessons.length ? 'block' : 'none';
   if (!homeRoom) return;
-  const b = homeRoom.bounds;
+  const inRoom = (r) => (s) => r && s.x > r.bounds.minX && s.x < r.bounds.maxX && s.z > r.bounds.minZ && s.z < r.bounds.maxZ;
   const bx = homeRoom.board.position.x;
-  homeSeats = school.floors[0].seats
-    .filter((s) => s.x > b.minX && s.x < b.maxX && s.z > b.minZ && s.z < b.maxZ)
-    .sort((a, c) => Math.abs(c.x - bx) - Math.abs(a.x - bx));
-  // Uşaq arxa partada oturur: kamera bütün sinfi və lövhəni görür
+  homeSeats = school.floors[0].seats.filter(inRoom(homeRoom)).sort((a, c) => Math.abs(c.x - bx) - Math.abs(a.x - bx));
+  canteenSeats = school.floors[0].seats.filter(inRoom(canteen));
   playerSeat = homeSeats[0] || null;
   homeRoom.boardMap = homeRoom.board.material.map;
+  // Kişi müəllim (riyaziyyat, informatika...): qadın müəllimlə növbələşir
+  homeRoom.teacherF = homeRoom.teacher;
+  const tm = buildAvatar(maleTeacherLook);
+  tm.position.copy(homeRoom.teacher.position);
+  tm.rotation.y = homeRoom.teacher.rotation.y;
+  tm.visible = false;
+  school.floors[0].group.add(tm);
+  homeRoom.teacherM = tm;
   const n = Math.min(low ? 5 : 7, homeSeats.length - 1);
   for (let k = 0; k < n; k++) {
-    const a = buildAvatar(mateLooks[k % mateLooks.length]);
+    const look = mateLooks[k % mateLooks.length];
+    const a = buildAvatar(look);
     a.position.set(-9 + Math.random() * 18, 0, 11 + Math.random() * 12);
     const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTexture(mateNames[k], { w: 360, h: 110, bg: 'rgba(255,255,255,0.85)', fg: '#37474F', font: 56 }), transparent: true }));
     tag.scale.set(0.62, 0.19, 1);
     tag.position.y = 2.05;
     a.add(tag);
-    Object.assign(a.userData, { floor: 0, tag, name: mateNames[k], state: 'yard', seat: homeSeats[homeSeats.length - 1 - k], area: [-11, 11, 11, 24], target: a.position.clone(), wait: Math.random() * 3, path: [] });
+    Object.assign(a.userData, { floor: 0, tag, boy: isBoy(look), name: mateNames[k], state: 'yard', seat: homeSeats[homeSeats.length - 1 - k], cseat: canteenSeats[k % Math.max(1, canteenSeats.length)], area: [-11, 11, 11, 24], target: a.position.clone(), wait: Math.random() * 3, path: [] });
     school.floors[0].group.add(a);
     mates.push(a);
   }
+  updateClock();
+}
+
+function updateClock() {
+  const l = curLesson();
+  let s;
+  if (dayPhase === 'done' || !l) s = `🏠 ${day.weekday || ''} · dərslər bitdi`;
+  else if (lesson) s = `📖 ${l.start} ${dayIdx + 1}-ci dərs: ${l.emoji} ${l.title}`;
+  else if (dayPhase === 'lunch') s = `🍽️ Böyük tənəffüs · sonra ${l.emoji} ${l.title}`;
+  else if (dayPhase === 'break') s = `🧃 Tənəffüs · sonra ${l.emoji} ${l.title} (${l.start})`;
+  else s = `🌤️ ${day.weekday || ''} · ${l.start} ${l.emoji} ${l.title}`;
+  $('clock').textContent = s;
+}
+
+function showSchedule() {
+  const box = $('mapList');
+  box.innerHTML = '';
+  $('mapBox').querySelector('h2').textContent = `📅 ${day.weekday || 'Bu gün'}: dərs cədvəli`;
+  day.lessons.forEach((l, i) => {
+    const d = document.createElement('div');
+    d.className = 'sched' + (i === dayIdx && dayPhase !== 'done' ? ' now' : '') + (i < dayIdx || dayPhase === 'done' ? ' past' : '');
+    d.textContent = `${i + 1}. ${l.start}–${l.end}  ${l.emoji} ${l.title}`;
+    box.appendChild(d);
+    if (i === (day.lunchAfter ?? 1)) {
+      const b = document.createElement('div');
+      b.className = 'sched lunch';
+      b.textContent = '🍽️ Böyük tənəffüs: yeməkxana';
+      box.appendChild(b);
+    }
+  });
+  $('map').style.display = 'flex';
+  $('map').dataset.sched = '1';
 }
 
 function bellSound() {
@@ -925,36 +979,70 @@ function bellSound() {
 }
 
 const V = (x, z) => new THREE.Vector3(x, 0, z);
-function pathToSeat(a) {
+const FUT = () => school.courts.find((c) => c.def.id === 'futbol');
+/** Bir yerdən digərinə: həyət ↔ dəhliz ↔ otaq. */
+function pathTo(a, dest) {
   const p = a.position;
-  const r = homeRoom;
   const pts = [];
-  if (p.z > LAYOUT.front - 0.3) pts.push(V(-0.8 + Math.random() * 1.6, LAYOUT.front + 2), V(-0.5 + Math.random(), LAYOUT.front - 1.5));
-  pts.push(V(-0.6 + Math.random() * 1.2, r.zc), V(r.side * (LAYOUT.halfW + 0.9), r.zc));
-  const s = a.userData.seat;
-  pts.push(V(s.x, r.zc), V(s.x, s.z));
+  const inside = p.z < LAYOUT.front - 0.3;
+  const room = (homeRoom && a.userData.state === 'seated') || a.userData.where === 'class' ? homeRoom : a.userData.where === 'canteen' ? canteen : null;
+  if (inside && room) pts.push(V(p.x, room.zc), V(room.side * (LAYOUT.halfW + 0.9), room.zc), V(0, room.zc));
+  if (dest.room) {
+    const r = dest.room;
+    if (!inside) pts.push(V(-0.8 + Math.random() * 1.6, LAYOUT.front + 2), V(-0.5 + Math.random(), LAYOUT.front - 1.5));
+    pts.push(V(-0.6 + Math.random() * 1.2, r.zc), V(r.side * (LAYOUT.halfW + 0.9), r.zc), V(dest.seat.x, r.zc), V(dest.seat.x, dest.seat.z));
+  } else {
+    if (inside) pts.push(V(0, LAYOUT.front - 1.5), V(0, LAYOUT.front + 2));
+    pts.push(V(dest.x, dest.z));
+  }
   return pts;
 }
-function pathToYard(a) {
-  const r = homeRoom;
-  const s = a.userData.seat;
-  return [V(s.x, r.zc), V(r.side * (LAYOUT.halfW + 0.9), r.zc), V(0, r.zc), V(0, LAYOUT.front - 1.5), V(0, LAYOUT.front + 2), V(-9 + Math.random() * 18, 12 + Math.random() * 10)];
+function sendMates(where) {
+  const f = FUT();
+  for (const a of mates) {
+    const u = a.userData;
+    mateStand(a);
+    u.tag.visible = true;
+    let dest;
+    if (where === 'class') dest = { room: homeRoom, seat: u.seat };
+    else if (where === 'canteen' && canteen && u.cseat) dest = { room: canteen, seat: u.cseat };
+    else if (where === 'pe' && f) {
+      const b = f.bounds;
+      dest = { x: b.minX + 3 + Math.random() * (b.maxX - b.minX - 6), z: b.minZ + 3 + Math.random() * (b.maxZ - b.minZ - 6) };
+    } else dest = { x: -9 + Math.random() * 18, z: 12 + Math.random() * 10 };
+    u.path = pathTo(a, dest);
+    u.where = where;
+    u.state = 'go';
+    if (where === 'pe' && f) {
+      const b = f.bounds;
+      u.area = [b.minX + 2, b.maxX - 2, b.minZ + 2, b.maxZ - 2];
+    } else u.area = [-11, 11, 11, 24];
+  }
 }
 
 function ringBell() {
   if (!homeRoom || bellState.active || lesson) return;
+  const l = curLesson();
+  if (!l) {
+    bubble('🏠 Bu gün dərslər bitib. Ev tapşırığını unutma!');
+    return;
+  }
   bellState.active = true;
+  dayPhase = 'call';
   bellSound();
   send({ type: 'say', ids: ['t_bell'] });
-  bubble(`🔔 Zəng vuruldu! ${homeRoom.def.title}nə gedək!`);
-  $('bellGo').style.display = 'block';
-  for (const a of mates) {
-    const u = a.userData;
-    if (u.state === 'seated') continue;
-    mateStand(a);
-    u.state = 'go';
-    u.path = pathToSeat(a);
+  closeTalk();
+  if (l.pe) {
+    bubble(`🔔 ${dayIdx + 1}-ci dərs: ⚽ İdman! Futbol meydançasına gəl!`);
+    $('bellGo').textContent = '⚽ Meydançaya get';
+    sendMates('pe');
+  } else {
+    bubble(`🔔 ${dayIdx + 1}-ci dərs: ${l.emoji} ${l.title}. ${homeRoom.def.title}nə gəl!`);
+    $('bellGo').textContent = '🏫 Sinfə get';
+    sendMates('class');
   }
+  $('bellGo').style.display = 'block';
+  updateClock();
 }
 
 function mateSit(a) {
@@ -973,33 +1061,34 @@ function mateStand(a) {
   for (const c of a.children) if (c.userData.baseY !== undefined) c.position.y = c.userData.baseY;
   u.legs.forEach((l) => (l.rotation.x = 0));
 }
-function seatMate(a) {
+function seatMate(a, room, seat) {
   const u = a.userData;
   u.tag.visible = false;
   u.state = 'seated';
   u.path = [];
-  a.position.set(u.seat.x, 0, u.seat.z);
-  a.rotation.y = (homeRoom.side * Math.PI) / 2;
+  a.position.set(seat.x, 0, seat.z);
+  a.rotation.y = room === canteen ? (seat.z > room.zc ? Math.PI : 0) : (room.side * Math.PI) / 2;
   mateSit(a);
 }
 
 function updateClass(dt, t) {
   if (!homeRoom) return;
-  if (!bellState.active && !lesson && t > bellState.next) ringBell();
+  if (!bellState.active && !lesson && dayPhase !== 'done' && t > bellState.next) ringBell();
   for (const a of mates) {
     const u = a.userData;
     if (u.state === 'yard') {
-      if (wander(a, dt, t, 1.3)) {
+      if (wander(a, dt, t, u.where === 'pe' ? 2.2 : 1.3)) {
         u.wait -= dt;
         if (u.wait <= 0) {
           newTarget(u);
-          u.wait = 2 + Math.random() * 4;
+          u.wait = 1 + Math.random() * 3;
         }
       }
-    } else if (u.state === 'go' || u.state === 'leave') {
+    } else if (u.state === 'go') {
       const target = u.path[0];
       if (!target) {
-        if (u.state === 'go') seatMate(a);
+        if (u.where === 'class') seatMate(a, homeRoom, u.seat);
+        else if (u.where === 'canteen' && u.cseat) seatMate(a, canteen, u.cseat);
         else {
           u.state = 'yard';
           u.target.copy(a.position);
@@ -1012,9 +1101,12 @@ function updateClass(dt, t) {
       animateAvatar(a, dt, 0, t);
       u.legs.forEach((l) => (l.rotation.x = -1.45));
       if (u.raise) {
-        u.arms[1].rotation.z = 2.9 + Math.sin(t * 6) * 0.1;
         talkAvatar(a, t);
         u.arms[1].rotation.z = 2.9;
+      } else if (u.where === 'canteen') {
+        // Yemək yeyir: qaşıq ağıza
+        u.arms[1].rotation.x = -1.2 - Math.max(0, Math.sin(t * 3 + a.id)) * 0.9;
+        u.arms[0].rotation.x = -0.5;
       } else {
         stopTalk(a);
         resetWave(a);
@@ -1022,18 +1114,26 @@ function updateClass(dt, t) {
       }
     }
   }
-  // Uşaq sinfə girdi: dərs başlayır
-  if (bellState.active && !lesson && curFloor === 0 && currentRoom === homeRoom) startLesson();
-  if (lesson && (curFloor !== 0 || currentRoom !== homeRoom)) endLesson(true);
+  if (bellState.active && !lesson && curLesson()) {
+    const l = curLesson();
+    if (l.pe ? currentRoom && currentRoom.def.id === 'futbol' : curFloor === 0 && currentRoom === homeRoom) startLesson();
+  }
+  if (lesson && !lesson.pe && (curFloor !== 0 || currentRoom !== homeRoom)) endLesson(true);
 }
 
 function setBoard(q) {
   const m = homeRoom.board.material;
   if (m.map !== homeRoom.boardMap) m.map.dispose();
-  m.map = q ? boardTexture(q.emoji.length > 12 ? '❓' : q.emoji, [q.prompt, q.text || ''].filter(Boolean)) : homeRoom.boardMap;
+  const l = curLesson();
+  m.map = q ? boardTexture(`${l ? l.emoji + ' ' + l.title : ''}`, [q.emoji && q.emoji.length <= 24 ? q.emoji : '', q.prompt].filter(Boolean)) : homeRoom.boardMap;
   m.needsUpdate = true;
 }
 
+/** Müəllim danışır: kişi müəllimdə səs faylının sonu _m olur. */
+function tId(id) {
+  const l = curLesson();
+  return l && l.male ? `${id}_m` : id;
+}
 function teacherSay(ids, sec) {
   if (ids.length) send({ type: 'say', ids });
   homeRoom.talkUntil = nowS() + sec;
@@ -1047,68 +1147,105 @@ function syncMusic() {
 window.addEventListener('pointerdown', () => music.unlock(), { capture: true });
 
 function startLesson() {
-  if (!lessonData.length) {
-    send({ type: 'needLesson' });
+  const l = curLesson();
+  if (!l) return;
+  const tok = ++lessonTok;
+  lesson = { tok, i: 0, waiting: null, pe: !!l.pe };
+  bellState.active = false;
+  syncMusic();
+  closeTalk();
+  $('bellGo').style.display = 'none';
+  path = [];
+  updateClock();
+  if (l.pe) {
+    runPe(tok);
     return;
   }
-  const tok = ++lessonTok;
-  lesson = { tok, i: 0, waiting: null };
-  syncMusic();
-  $('bellGo').style.display = 'none';
   $('panel').style.display = 'none';
   $('acts').style.display = 'none';
-  path = [];
-  // Gecikən sinif yoldaşları da yerinə keçir
-  for (const a of mates) if (a.userData.state !== 'seated') seatMate(a);
+  // Fənnin müəllimi: kişi və ya qadın
+  homeRoom.teacherF.visible = !l.male;
+  homeRoom.teacherM.visible = !!l.male;
+  homeRoom.teacher = l.male ? homeRoom.teacherM : homeRoom.teacherF;
+  for (const a of mates) if (a.userData.state !== 'seated' || a.userData.where !== 'class') {
+    a.userData.where = 'class';
+    seatMate(a, homeRoom, a.userData.seat);
+  }
   if (playerSeat) {
     if (sitting) standUp();
     sitting = { seat: playerSeat, back: avatar.position.clone() };
     avatar.position.set(playerSeat.x, 0, playerSeat.z);
     avatar.rotation.y = (homeRoom.side * Math.PI) / 2;
     cam.yaw = avatar.rotation.y + Math.PI;
-    cam.wantDist = Math.max(cam.wantDist, 4.5);
   }
   runLesson(tok);
 }
 
+async function runPe(tok) {
+  bubble('⚽ İdman dərsi! Müəllimi dinlə və hərəkət et!');
+  send({ type: 'say', ids: ['t_pe_m'] });
+  for (const a of mates) a.userData.state = 'yard';
+  await wait(3500);
+  if (!lesson || lesson.tok !== tok) return;
+  // Hərəkət məşqləri (Flutter ekranı); qayıdanda dərs bitir
+  send({ type: 'lesson', room: 'idman', index: 0, position: savePos() });
+  await wait(1500);
+  if (lesson && lesson.tok === tok) endLesson(false);
+}
+
 async function runLesson(tok) {
   const alive = () => lesson && lesson.tok === tok;
-  await teacherSay(['t_hello'], 3.5);
-  const qs = lessonData;
+  const l = curLesson();
+  await teacherSay([tId('t_hello')], 3.5);
+  const qs = l.questions || [];
   for (let i = 0; i < qs.length && alive(); i++) {
     const q = qs[i];
     lesson.i = i;
     setBoard(q);
-    if (i % 2 === 1 && mates.length) {
-      // Sinif yoldaşı cavab verir
-      await teacherSay(q.audio, 3.2);
+    $('lessonN').textContent = `${i + 1} / ${qs.length}`;
+    if (i % 3 === 2 && mates.length) {
+      // Sinif yoldaşı əl qaldırıb cavab verir
+      await teacherSay(q.audio, 3);
       if (!alive()) return;
-      await teacherSay(['t_who'], 1.6);
+      await teacherSay([tId('t_who')], 1.5);
       if (!alive()) return;
       const m = mates[Math.floor(Math.random() * mates.length)];
       m.userData.raise = true;
-      send({ type: 'say', ids: ['kid_me'] });
-      await wait(1400);
+      send({ type: 'say', ids: [m.userData.boy ? 'kidb_me' : 'kid_me'] });
+      await wait(1300);
       if (!alive()) return;
       const spr = chatSprite(m.userData);
       setChatText(spr, `💬 ${q.answer}`, '#E8F5E9', 2.2);
       spr.position.set(m.position.x, 2.5, m.position.z);
       spr.visible = true;
-      await wait(2200);
+      await wait(2000);
       m.userData.raise = false;
       spr.visible = false;
       if (!alive()) return;
-      await teacherSay(['t_good'], 2.2);
+      await teacherSay([tId('t_good')], 1.8);
     } else {
       const ok = await playerTurn(q, tok);
       if (!alive()) return;
-      await teacherSay([ok ? 't_good' : 't_try'], 2.2);
+      await teacherSay([tId(ok ? 't_good' : 't_try')], 1.8);
     }
   }
   if (!alive()) return;
   setBoard(null);
-  await teacherSay(['t_end'], 3);
+  const last = dayIdx === day.lessons.length - 1;
+  await teacherSay([tId('t_end'), ...(last ? [tId('t_homework')] : [])], last ? 6 : 3);
   if (alive()) endLesson(false);
+}
+
+function optionButton(q, k) {
+  const b = document.createElement('button');
+  b.className = 'topt';
+  const c = q.colors && q.colors[k];
+  if (c) {
+    b.style.background = c;
+    b.textContent = ' ';
+    b.style.minHeight = '48px';
+  } else b.textContent = q.options[k];
+  return b;
 }
 
 function playerTurn(q, tok) {
@@ -1116,7 +1253,8 @@ function playerTurn(q, tok) {
     let tries = 0;
     const box = $('lessonO');
     $('lessonQ').textContent = '👩‍🏫 ' + q.prompt;
-    $('lessonV').textContent = q.emoji.length > 40 ? '' : q.emoji;
+    $('lessonV').textContent = q.emoji && q.emoji.length <= 40 ? q.emoji : '';
+    const canSay = q.targets && q.targets.length;
     $('lessonS').textContent = '👂 Müəllimi dinlə...';
     box.innerHTML = '';
     const done = (ok) => {
@@ -1124,13 +1262,11 @@ function playerTurn(q, tok) {
       lesson.waiting = null;
       send({ type: 'classAnswer', correct: ok });
       if (ok) bubble('⭐ Afərin! Düz cavab!');
-      setTimeout(() => ($('lesson').style.display = 'none'), ok ? 900 : 1600);
+      setTimeout(() => ($('lesson').style.display = 'none'), ok ? 700 : 1400);
       resolve(ok);
     };
     q.options.forEach((o, k) => {
-      const b = document.createElement('button');
-      b.className = 'topt';
-      b.textContent = o;
+      const b = optionButton(q, k);
       b.addEventListener('click', (e) => {
         e.stopPropagation();
         if (k === q.correct) {
@@ -1139,17 +1275,18 @@ function playerTurn(q, tok) {
         } else {
           b.classList.add('bad');
           b.disabled = true;
-          send({ type: 'say', ids: ['t_try'] });
+          send({ type: 'say', ids: [tId('t_try')] });
         }
       });
       box.appendChild(b);
     });
     $('lesson').style.display = 'block';
+    const l = curLesson();
     const ask = (ids) => {
       const id = `${tok}-${lesson.i}-${tries}`;
       lesson.askId = id;
       homeRoom.talkUntil = nowS() + 3;
-      send({ type: 'ask', id, ids, targets: q.targets });
+      send({ type: 'ask', id, ids, targets: q.targets, male: !!(l && l.male) });
     };
     lesson.waiting = {
       listening: () => ($('lessonS').textContent = '🎤 Danış, səni dinləyirəm...'),
@@ -1164,17 +1301,23 @@ function playerTurn(q, tok) {
         } else {
           tries++;
           $('lessonS').textContent = r.heard ? `Eşitdim: "${r.heard}". Bir də de!` : 'Eşitmədim. Bir də de!';
-          if (tries < 2) ask(['t_try']);
+          if (tries < 2) ask([tId('t_try')]);
           else $('lessonS').textContent = (r.heard ? `Eşitdim: "${r.heard}". ` : '') + 'Düzgün cavabı seç 👇';
         }
       },
     };
-    ask(q.audio);
+    if (canSay) ask(q.audio);
+    else {
+      send({ type: 'say', ids: q.audio });
+      homeRoom.talkUntil = nowS() + 3;
+      $('lessonS').textContent = 'Düzgün cavabı seç 👇';
+    }
   });
 }
 
 function endLesson(aborted) {
-  if (!lesson && !bellState.active) return;
+  if (!lesson) return;
+  const wasPe = lesson.pe;
   lesson = null;
   lessonTok++;
   syncMusic();
@@ -1183,37 +1326,103 @@ function endLesson(aborted) {
   $('acts').style.display = 'flex';
   setBoard(null);
   homeRoom.talkUntil = 0;
-  bellState.active = false;
-  bellState.next = nowS() + (aborted ? 120 : 240);
   if (sitting && !aborted) standUp();
+  if (aborted) {
+    // Uşaq dərsdən çıxdı: zəng bir az sonra yenə vurulur
+    dayPhase = 'break';
+    bellState.next = nowS() + 45;
+    sendMates('yard');
+    updateClock();
+    return;
+  }
+  dayIdx++;
   for (const a of mates) {
-    const u = a.userData;
-    u.raise = false;
-    if (u.chat) u.chat.visible = false;
-    mateStand(a);
+    a.userData.raise = false;
+    if (a.userData.chat) a.userData.chat.visible = false;
     stopTalk(a);
     resetWave(a);
-    u.tag.visible = true;
-    u.state = 'leave';
-    u.path = pathToYard(a);
   }
-  if (!aborted) bubble('📚 Dərs bitdi! Tənəffüs!');
-  send({ type: 'needLesson' });
+  if (dayIdx >= day.lessons.length) {
+    dayPhase = 'done';
+    sendMates('yard');
+    send({ type: 'say', ids: ['t_dayend'] });
+    bubble('🏠 Dərslər bitdi! 📒 Ev tapşırığını et.');
+    $('hwBtn').style.display = 'block';
+  } else if (dayIdx === (day.lunchAfter ?? 1) + 1) {
+    dayPhase = 'lunch';
+    bellState.next = nowS() + 150;
+    sendMates('canteen');
+    send({ type: 'say', ids: ['t_lunch'] });
+    bubble('🍽️ Böyük tənəffüs! Yeməkxanaya gedək.');
+    $('bellGo').textContent = '🍽️ Yeməkxanaya get';
+    $('bellGo').style.display = 'block';
+    $('bellGo').dataset.to = 'yemekxana';
+  } else {
+    dayPhase = 'break';
+    bellState.next = nowS() + 90;
+    sendMates('yard');
+    send({ type: 'say', ids: ['t_break'] });
+    bubble(wasPe ? '⚽ Əla idman etdin! Tənəffüs!' : '🧃 Tənəffüs! Dincəl, oyna.');
+  }
+  updateClock();
+}
+
+// ---------- Yemək, çay ----------
+let eating = null;
+function eatAction(kind) {
+  if (eating) return;
+  if (!sitting) {
+    const s = nearbySeat();
+    if (s) sitDown();
+  }
+  const colors = { soup: '#FFB74D', tea: '#8D6E63', apple: '#E53935' };
+  const geo = kind === 'tea' ? new THREE.CylinderGeometry(0.07, 0.06, 0.14, 12) : new THREE.SphereGeometry(kind === 'apple' ? 0.09 : 0.06, 12, 10);
+  const item = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: colors[kind] || '#FFB74D' }));
+  item.position.set(0, -0.62, 0.08);
+  avatar.userData.arms[1].add(item);
+  eating = { item, until: nowS() + 4 };
+  send({ type: 'eat', kind });
+  bubble(kind === 'tea' ? '🍵 Çay içirsən... Nuş olsun!' : kind === 'apple' ? '🍎 Alma yeyirsən... Nuş olsun!' : '🍲 Nahar edirsən... Nuş olsun!');
+}
+function eatPose(t) {
+  if (!eating) return;
+  const arm = avatar.userData.arms[1];
+  if (t > eating.until) {
+    arm.remove(eating.item);
+    eating.item.geometry.dispose();
+    eating = null;
+    arm.rotation.x = 0;
+    return;
+  }
+  arm.rotation.x = -1.5 - Math.max(0, Math.sin(t * 3.2)) * 0.9;
 }
 
 $('bellBtn').addEventListener('click', (e) => {
   e.stopPropagation();
   if (lesson) return;
-  if (bellState.active) goToRoom('sinif');
+  if (bellState.active) goToRoom(curLesson() && curLesson().pe ? 'futbol' : 'sinif');
   else ringBell();
 });
 $('bellGo').addEventListener('click', (e) => {
   e.stopPropagation();
-  goToRoom('sinif');
+  const to = $('bellGo').dataset.to;
+  $('bellGo').dataset.to = '';
+  if (to) {
+    goToRoom(to);
+    $('bellGo').style.display = 'none';
+  } else goToRoom(curLesson() && curLesson().pe ? 'futbol' : 'sinif');
 });
 $('lessonX').addEventListener('click', (e) => {
   e.stopPropagation();
   endLesson(true);
+});
+$('hwBtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  send({ type: 'homework' });
+});
+$('clock').addEventListener('click', (e) => {
+  e.stopPropagation();
+  showSchedule();
 });
 
 // ---------- Hərəkətlər: qaç, otur, götür, at ----------
@@ -1510,6 +1719,10 @@ function showPanel(room) {
         if (!bellState.active) ringBell();
         return;
       }
+      if (room.def.id === 'yemekxana') {
+        eatAction(['soup', 'tea', 'apple'][i] || 'soup');
+        return;
+      }
       send({ type: 'lesson', room: room.def.id, index: i, position: savePos() });
     });
     row.appendChild(b);
@@ -1557,6 +1770,7 @@ function buildMap() {
 }
 const hideMap = () => ($('map').style.display = 'none');
 $('mapBtn').addEventListener('click', () => {
+  $('mapBox').querySelector('h2').textContent = '🗺️ Hara gedək?';
   if ($('map').style.display !== 'flex') buildMap();
   $('map').style.display = $('map').style.display === 'flex' ? 'none' : 'flex';
 });
@@ -1745,7 +1959,6 @@ window.game = {
   bubble,
   goToRoom,
   setQuality,
-  setLesson: (l) => (lessonData = l || []),
   lessonListening: () => lesson && lesson.waiting && lesson.waiting.listening(),
   lessonResult: (r) => lesson && lesson.waiting && lesson.waiting.result(r || {}),
   quality: () => (low ? 'low' : 'high'),

@@ -70,6 +70,16 @@
     border-radius: 20px; background: rgba(255,255,255,.95); box-shadow: 0 2px 8px rgba(0,0,0,.15); }
   #bellGo { position: fixed; right: 18px; top: 300px; display: none; border: 0; font-size: 20px; font-weight: 800; padding: 14px 18px;
     border-radius: 20px; background: #5C6BC0; color: #fff; box-shadow: 0 3px 10px rgba(0,0,0,.25); animation: pulse 1s infinite; }
+  #clock { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); display: none; z-index: 3; border: 0;
+    background: rgba(255,255,255,.92); border-radius: 999px; padding: 8px 16px; font-size: 17px; font-weight: 800; color: #3949AB;
+    box-shadow: 0 2px 8px rgba(0,0,0,.12); white-space: nowrap; max-width: 60vw; overflow: hidden; text-overflow: ellipsis; }
+  #hwBtn { position: fixed; right: 166px; top: 84px; display: none; border: 0; font-size: 30px; width: 64px; height: 64px;
+    border-radius: 20px; background: #FFF59D; box-shadow: 0 2px 8px rgba(0,0,0,.15); animation: pulse 1.2s infinite; }
+  #lessonN { float: right; font-size: 15px; font-weight: 800; color: #7986CB; }
+  .sched { grid-column: 1 / -1; font-size: 20px; font-weight: 700; color: #37474F; padding: 10px 14px; border-radius: 14px; background: #F5F5F5; }
+  .sched.now { background: #C5CAE9; color: #1A237E; }
+  .sched.past { opacity: .5; text-decoration: line-through; }
+  .sched.lunch { background: #FFE0B2; }
 </style>
 </head>
 <body>
@@ -94,7 +104,9 @@
 </div>
 <div id="panel"></div>
 <div id="talk"><div id="talkQ"></div><div id="talkV"></div><div id="talkO"></div><button id="talkX">Sonra 👋</button></div>
-<div id="lesson"><div id="lessonQ"></div><div id="lessonV"></div><div id="lessonO"></div><div id="lessonS"></div><button id="lessonX">Dərsdən çıx</button></div>
+<button id="clock"></button>
+<button id="hwBtn" aria-label="Ev tapşırığı">📒</button>
+<div id="lesson"><span id="lessonN"></span><div id="lessonQ"></div><div id="lessonV"></div><div id="lessonO"></div><div id="lessonS"></div><button id="lessonX">Dərsdən çıx</button></div>
 <button id="bellBtn" aria-label="Zəng">🔔</button>
 <button id="bellGo">🏫 Sinfə get</button>
 <div id="fade"></div>

@@ -7,44 +7,49 @@ let wanted = true;
 let blocked = false; // dərs, pauza
 let nextT = 0;
 let step = 0;
-const BPM = 92;
+const BPM = 76;
 const S = 60 / BPM / 2; // səkkizlik
-// C majör pentatonika ilə 4 akkordluq dövr: C, Am, F, G
+// Yumşaq "musiqi qutusu": I–vi–IV–V, arpecio + sakit bas, lowpass və əks-səda
 const chords = [
-  [48, 52, 55],
-  [45, 48, 52],
-  [41, 45, 48],
-  [43, 47, 50],
+  [60, 64, 67, 72],
+  [57, 60, 64, 69],
+  [53, 57, 60, 65],
+  [55, 59, 62, 67],
 ];
-const melody = [
-  [72, 0, 76, 0, 79, 76, 74, 0, 72, 0, 74, 76, 0, 0, 72, 0],
-  [69, 0, 72, 0, 76, 0, 74, 72, 69, 0, 72, 0, 74, 0, 0, 0],
-  [69, 0, 72, 74, 77, 0, 76, 0, 74, 72, 0, 69, 72, 0, 0, 0],
-  [71, 0, 74, 0, 79, 0, 77, 76, 74, 0, 71, 0, 74, 0, 79, 0],
+const arp = [0, 1, 2, 3, 2, 1, 2, 1];
+const tune = [
+  [76, 0, 0, 79, 0, 0, 77, 76],
+  [72, 0, 0, 74, 0, 76, 0, 0],
+  [72, 0, 0, 69, 0, 72, 0, 74],
+  [71, 0, 0, 74, 0, 0, 0, 0],
 ];
 const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+let bus = null;
 
-function note(freq, t, dur, type, vol) {
+function note(freq, t, dur, vol, type = 'sine') {
   const o = ac.createOscillator();
   const g = ac.createGain();
   o.type = type;
   o.frequency.value = freq;
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(vol, t + 0.02);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(master);
+  o.connect(g).connect(bus);
   o.start(t);
   o.stop(t + dur + 0.05);
 }
 
 function schedule() {
   while (nextT < ac.currentTime + 0.6) {
-    const bar = Math.floor(step / 16) % 4;
-    const i = step % 16;
-    const m = melody[bar][i];
-    if (m) note(hz(m), nextT, S * 1.8, 'triangle', 0.22);
-    if (i % 4 === 0) for (const c of chords[bar]) note(hz(c), nextT, S * 3.6, 'sine', 0.12);
-    if (i % 8 === 0) note(hz(chords[bar][0] - 12), nextT, S * 2, 'sine', 0.25);
+    const bar = Math.floor(step / 8) % 4;
+    const i = step % 8;
+    const ch = chords[bar];
+    // arpecio: zəng kimi yumşaq
+    note(hz(ch[arp[i]] + 12), nextT, S * 3, 0.1);
+    // melodiya hər ikinci dövrdə
+    const m = tune[bar][i];
+    if (m && Math.floor(step / 32) % 2 === 1) note(hz(m + 12), nextT, S * 4, 0.07, 'triangle');
+    if (i === 0) note(hz(ch[0] - 24), nextT, S * 7, 0.18);
     nextT += S;
     step++;
   }
@@ -61,6 +66,21 @@ function update() {
         master = ac.createGain();
         master.gain.value = 0.0001;
         master.connect(ac.destination);
+        // Yumşaltma: yüksək tezlikləri kəs, kiçik əks-səda əlavə et
+        const lp = ac.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 1800;
+        const dl = ac.createDelay();
+        dl.delayTime.value = S * 3;
+        const fb = ac.createGain();
+        fb.gain.value = 0.28;
+        bus = ac.createGain();
+        bus.connect(lp);
+        lp.connect(master);
+        lp.connect(dl);
+        dl.connect(fb);
+        fb.connect(dl);
+        fb.connect(master);
       }
       ac.resume();
       nextT = ac.currentTime + 0.1;
@@ -79,7 +99,7 @@ function update() {
   }
 }
 
-let level = 0.05;
+let level = 0.035;
 export const music = {
   setEnabled(v) {
     wanted = !!v;

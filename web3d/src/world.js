@@ -279,6 +279,7 @@ export function buildSchool(floorDefs, schoolName, courtDefs = []) {
     const teacher = buildAvatar(TEACHERS[i % TEACHERS.length]);
     teacher.scale.setScalar(1.18);
     teacher.position.set(xOut - side * 1.3, 0, zc + 2.3);
+    if (def.canteen) teacher.position.x = xOut - side * 0.55; // aşpaz bufetin arxasında
     teacher.rotation.y = -side * Math.PI / 2;
     teacher.traverse((o) => (o.castShadow = true));
     teacher.userData.teacher = def.id;
@@ -286,7 +287,38 @@ export function buildSchool(floorDefs, schoolName, courtDefs = []) {
     colliders.push({ minX: teacher.position.x - 0.35, maxX: teacher.position.x + 0.35, minZ: teacher.position.z - 0.35, maxZ: teacher.position.z + 0.35 });
 
     // Partalar (idman zalında yoxdur)
-    if (def.id !== 'idman' && def.id !== 'musiqi') {
+    if (def.canteen) {
+      // Yeməkxana: uzun masalar, boşqablar, bufet piştaxtası
+      const plateMat = mat('#FAFAFA', { roughness: 0.4 });
+      const foodMats = [mat('#FFB74D'), mat('#E53935'), mat('#8BC34A'), mat('#FFF176')];
+      for (const tz of [-2.4, 2.4]) {
+        const tx = xIn + side * 4.6;
+        box(4.2, 0.08, 1.1, tx, 0.74, zc + tz, deskMat);
+        for (const lx of [-1.9, 1.9]) box(0.08, 0.72, 0.9, tx + lx, 0.36, zc + tz, legMat, { collide: false });
+        for (let k = 0; k < 4; k++) {
+          const sx = tx - 1.5 + k * 1.0;
+          for (const sz of [-0.85, 0.85]) {
+            box(0.42, 0.06, 0.42, sx, 0.45, zc + tz + sz, mat(def.color), { collide: false });
+            fseats.push(new THREE.Vector3(sx, 0.48 + fi * FH, zc + tz + sz));
+            const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.14, 0.03, 16), plateMat);
+            plate.position.set(sx, 0.8, zc + tz + sz * 0.38);
+            group.add(plate);
+            const food = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), foodMats[(k + (sz > 0 ? 1 : 0)) % foodMats.length]);
+            food.position.set(sx, 0.85, zc + tz + sz * 0.38);
+            group.add(food);
+          }
+        }
+      }
+      // Bufet
+      const cx2 = xOut - side * 1.4;
+      box(1.0, 1.0, 5.0, cx2, 0.5, zc, mat('#A1887F'));
+      box(1.1, 0.06, 5.1, cx2, 1.03, zc, mat('#ECEFF1'));
+      for (let k = 0; k < 6; k++) {
+        const it = new THREE.Mesh(k % 2 ? new THREE.CylinderGeometry(0.07, 0.06, 0.14, 10) : new THREE.SphereGeometry(0.09, 10, 8), k % 2 ? mat('#8D6E63') : foodMats[k % foodMats.length]);
+        it.position.set(cx2, 1.13, zc - 2 + k * 0.8);
+        group.add(it);
+      }
+    } else if (def.id !== 'idman' && def.id !== 'musiqi') {
       for (let r = 0; r < 3; r++) {
         for (const dz of [-2.2, 2.2]) {
           const dx = xIn + side * (2.6 + r * 2.1);

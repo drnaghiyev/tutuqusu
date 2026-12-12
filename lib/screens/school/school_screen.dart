@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/phrases.dart';
 import '../../school/arena_content.dart';
 import '../../school/lessons.dart';
+import '../../school/quiz.dart';
 import '../../school/class_lesson.dart';
 import '../../school/content.dart';
 import '../../services/listen.dart';
@@ -70,7 +71,7 @@ class _SchoolScreenState extends State<SchoolScreen> {
       'quality': AppSettings.instance.graphics,
       'rooms': [for (final s in subjects) s.toRoom(_p.grade)],
       'floors': _floorsJson(),
-      'classLesson': classLesson(_p.grade),
+      'day': schoolDay(_p.grade),
       'courts': [for (final c in courts) c.toRoom(_p.grade)],
       'unlockAll': AppSettings.instance.unlockFloors,
       'music': AppSettings.instance.music,
@@ -99,7 +100,31 @@ class _SchoolScreenState extends State<SchoolScreen> {
         {'emoji': '🔔', 'title': 'Dərsə başla'},
       ],
     });
+    (l[0]['rooms'] as List).insert(1, <String, Object>{
+      'id': 'yemekxana',
+      'title': 'Yeməkxana və bufet',
+      'emoji': '🍽️',
+      'color': '#FF8A65',
+      'canteen': true,
+      'lessons': [
+        {'emoji': '🍲', 'title': 'Nahar et'},
+        {'emoji': '🍵', 'title': 'Çay iç'},
+        {'emoji': '🍎', 'title': 'Alma ye'},
+      ],
+    });
     return l;
+  }
+
+  /// Ev tapşırığı: günün fənlərindən 10 sual.
+  Widget _homework() {
+    final gens = homeworkGens(_p.grade);
+    return QuizScreen(
+      title: '📒 Ev tapşırığı',
+      gameId: 'ev_tapsirigi',
+      rounds: 10,
+      color: const Color(0xFFFFF8E1),
+      next: (i) => gens[i % gens.length](i),
+    );
   }
 
   Future<void> _ask(Map<String, dynamic> m) async {
@@ -108,7 +133,7 @@ class _SchoolScreenState extends State<SchoolScreen> {
     await Speech.instance.playAll([
       for (final id in ids)
         if (_phraseById[id] != null) _phraseById[id]!,
-      tYou,
+      tYou(m['male'] == true),
     ]);
     if (!mounted) return;
     if (!await SpeechCheck.instance.init()) {
@@ -169,14 +194,17 @@ class _SchoolScreenState extends State<SchoolScreen> {
         if (m['correct'] == true) {
           await Progress.instance.addStar('sinif_dersi');
         }
-      case 'needLesson':
-        await _bridge.call('setLesson', [classLesson(_p.grade)]);
+      case 'homework':
+        await _push(_homework());
+      case 'eat':
+        Speech.instance.play(tEat);
       case 'npc':
+        final boy = m['boy'] == true;
         if (m['correct'] == true) {
           await Progress.instance.addStar('npc_sual');
-          Speech.instance.play(npcRight);
+          Speech.instance.play(boy ? npcRightB : npcRight);
         } else {
-          Speech.instance.play(npcWrong);
+          Speech.instance.play(boy ? npcWrongB : npcWrong);
         }
     }
   }

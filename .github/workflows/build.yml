@@ -54,6 +54,8 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_ADULT_VOICE: ${{ vars.OPENAI_ADULT_VOICE }}
           OPENAI_KID_VOICE: ${{ vars.OPENAI_KID_VOICE }}
+          OPENAI_BOY_VOICE: ${{ vars.OPENAI_BOY_VOICE }}
+          OPENAI_MALE_VOICE: ${{ vars.OPENAI_MALE_VOICE }}
         run: |
           pip install edge-tts
           mkdir -p build

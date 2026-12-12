@@ -32,7 +32,9 @@ import edge_tts
 OPENAI_KEY = os.environ.get("OPENAI_API_KEY", "").strip()
 OPENAI_MODEL = os.environ.get("OPENAI_TTS_MODEL") or "gpt-4o-mini-tts"
 OPENAI_ADULT = (os.environ.get("OPENAI_ADULT_VOICE") or "marin").strip()
-OPENAI_KID = (os.environ.get("OPENAI_KID_VOICE") or "shimmer").strip()
+OPENAI_KID = (os.environ.get("OPENAI_KID_VOICE") or "shimmer").strip()  # qız
+OPENAI_BOY = (os.environ.get("OPENAI_BOY_VOICE") or "echo").strip()
+OPENAI_MALE = (os.environ.get("OPENAI_MALE_VOICE") or "cedar").strip()
 ADULT_STYLE = (
     "Sən Azərbaycanda ibtidai sinif müəllimisən. Azərbaycan dilində, təbii Bakı tələffüzü ilə, "
     "mehriban, aydın və sakit danış. Hər səsi və hərfi dəqiq tələffüz et, tələsmə. "
@@ -42,6 +44,16 @@ KID_STYLE = (
     "Sən 8 yaşlı şən Azərbaycanlı uşaqsan. Azərbaycan dilində, təbii, cəld və sevincli danış, "
     "uşaq kimi incə və canlı səslə. "
     "Speak natural Azerbaijani with a native accent, sounding like a cheerful 8-year-old child: light, bright, playful."
+)
+BOY_STYLE = (
+    "Sən 8 yaşlı şən Azərbaycanlı oğlan uşağısan. Azərbaycan dilində, təbii, cəld və sevincli danış, "
+    "oğlan uşağı kimi incə, canlı səslə. "
+    "Speak natural Azerbaijani with a native accent, sounding like a cheerful 8-year-old boy: bright, energetic, playful."
+)
+MALE_STYLE = (
+    "Sən Azərbaycanda məktəb müəllimisən (kişi). Azərbaycan dilində, təbii Bakı tələffüzü ilə, "
+    "mehriban, aydın və inamlı danış. Hər səsi dəqiq tələffüz et. "
+    "Speak natural Azerbaijani with a native accent, warm, clear and confident, like a kind male teacher."
 )
 SLOW_STYLE = " Çox yavaş, hecaları bir-birindən ayıraraq de. Speak very slowly, syllable by syllable."
 EN_STYLE = "Speak clear, friendly American English for young children learning their first English words."
@@ -138,13 +150,15 @@ class OpenAITTS:
         if not self.on:
             return False
         lang = item.get("lang", "az")
-        kid = item.get("voice") == "kid"
-        style = EN_STYLE if lang != "az" else (KID_STYLE if kid else ADULT_STYLE)
+        v = item.get("voice", "adult")
+        styles = {"kid": KID_STYLE, "boy": BOY_STYLE, "male": MALE_STYLE}
+        voices = {"kid": OPENAI_KID, "boy": OPENAI_BOY, "male": OPENAI_MALE}
+        style = EN_STYLE if lang != "az" else styles.get(v, ADULT_STYLE)
         if item["slow"]:
             style += SLOW_STYLE
         body = json.dumps({
             "model": OPENAI_MODEL,
-            "voice": OPENAI_KID if kid else OPENAI_ADULT,
+            "voice": voices.get(v, OPENAI_ADULT),
             "input": item["text"],
             "instructions": style,
             "response_format": "mp3",
@@ -184,13 +198,19 @@ async def edge(item, path: pathlib.Path, sem) -> bool:
     rate = "-35%" if item["slow"] else "-10%"
     lang = item.get("lang", "az")
     pitch = "+8Hz" if lang == "az" else "+0Hz"
-    if item.get("voice") == "kid":
-        # Uşaq səsi: daha incə və bir az cəld
+    voice = VOICES[lang]
+    v = item.get("voice")
+    if v == "kid":
+        # Qız uşaq səsi: daha incə və bir az cəld
         pitch, rate = "+60Hz", ("-20%" if item["slow"] else "+4%")
+    elif v == "boy":
+        voice, pitch, rate = "az-AZ-BabekNeural", "+45Hz", ("-20%" if item["slow"] else "+6%")
+    elif v == "male":
+        voice, pitch = "az-AZ-BabekNeural", "+0Hz"
     async with sem:
         for attempt in range(4):
             try:
-                await edge_tts.Communicate(item["text"], VOICES[lang], rate=rate, pitch=pitch).save(str(path))
+                await edge_tts.Communicate(item["text"], voice, rate=rate, pitch=pitch).save(str(path))
                 if path.stat().st_size > 0:
                     return True
             except Exception as e:  # şəbəkə xətası: yenidən cəhd
@@ -249,6 +269,8 @@ async def main():
         order = sorted(phrases, key=priority)
         for item in order:
             if item.get("lang", "az") != "az" or not eleven.on:
+                continue
+            if item.get("voice") in ("boy", "male"):
                 continue
             if item.get("voice") == "kid" and not ELEVEN_KID_VOICE:
                 continue

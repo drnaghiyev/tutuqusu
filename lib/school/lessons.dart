@@ -398,6 +398,81 @@ QuizQuestion _enNumber(int max) {
   );
 }
 
+// Nitq hissələri (5–7-ci sinif)
+const _pos = {
+  'İsim': [
+    'kitab',
+    'məktəb',
+    'dəniz',
+    'ağac',
+    'şəhər',
+    'dost',
+    'müəllim',
+    'qələm',
+    'çiçək',
+    'günəş',
+    'ana',
+    'vətən',
+  ],
+  'Sifət': [
+    'gözəl',
+    'böyük',
+    'qırmızı',
+    'şirin',
+    'ağıllı',
+    'uzun',
+    'isti',
+    'yaşıl',
+    'sakit',
+    'cəsur',
+    'təmiz',
+    'hündür',
+  ],
+  'Feil': [
+    'oxumaq',
+    'yazmaq',
+    'qaçmaq',
+    'gülmək',
+    'oynamaq',
+    'getmək',
+    'danışmaq',
+    'yemək',
+    'düşünmək',
+    'oturmaq',
+    'gəlmək',
+    'görmək',
+  ],
+  'Say': ['beş', 'on', 'birinci', 'yüz', 'üçüncü', 'iyirmi', 'yeddi', 'min'],
+  'Zərf': [
+    'tez',
+    'yavaş',
+    'bu gün',
+    'sabah',
+    'yuxarı',
+    'aşağı',
+    'gec',
+    'həmişə',
+  ],
+};
+QuizQuestion _partOfSpeech(int grade) {
+  final kinds = grade >= 6 ? _pos.keys.toList() : ['İsim', 'Sifət', 'Feil'];
+  final k = _pick(kinds);
+  final w = _pick(_pos[k]!);
+  final opts =
+      ([...kinds]
+            ..remove(k)
+            ..shuffle(_r))
+          .take(2)
+          .toList()
+        ..add(k)
+        ..shuffle(_r);
+  return QuizQuestion(
+    prompt: '"$w" — hansı nitq hissəsidir?',
+    options: [for (final o in opts) QuizOption(text: o)],
+    correct: opts.indexOf(k),
+  );
+}
+
 QuizQuestion _antonym() {
   final i = _r.nextInt(opposites.length);
   final o = opposites[i];
@@ -591,14 +666,24 @@ final subjects = <Subject>[
         _quiz('👏', 'Hecaları say', 'az_heca', (_) => _syllables(), color: c),
       ],
       _ => [
-        _quiz(
-          '📖',
-          'Sözü oxu',
-          'az_soz',
-          (_) => _findWord(4, minLen: 4),
-          color: c,
-        ),
-        _quiz('👏', 'Hecaları say', 'az_heca', (_) => _syllables(), color: c),
+        if (g < 5)
+          _quiz(
+            '📖',
+            'Sözü oxu',
+            'az_soz',
+            (_) => _findWord(4, minLen: 4),
+            color: c,
+          ),
+        if (g < 5)
+          _quiz('👏', 'Hecaları say', 'az_heca', (_) => _syllables(), color: c),
+        if (g >= 5)
+          _quiz(
+            '📚',
+            'Nitq hissələri',
+            'az_nitq',
+            (_) => _partOfSpeech(g),
+            color: c,
+          ),
         _quiz(
           '✍️',
           'Düzgün yazılış',
