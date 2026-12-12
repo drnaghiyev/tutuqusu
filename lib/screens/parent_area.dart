@@ -7,6 +7,7 @@ import '../data/words.dart';
 import '../services/progress.dart';
 import '../services/recordings.dart';
 import '../services/settings.dart';
+import '../school/class_phrases.dart';
 import '../services/speech.dart';
 import '../services/updater.dart';
 import '../widgets/update_dialog.dart';
@@ -230,6 +231,30 @@ class _ParentAreaState extends State<ParentArea> {
                 'Müəllim və şagird səsləri süni intellektlə yaradılıb (OpenAI). '
                 'Real insan səsi deyil. Öz səsinizlə yazdığınız sözlər onların yerinə səslənir.',
               ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.volume_up),
+              title: const Text('🔊 Səsi yoxla'),
+              subtitle: const Text(
+                'Müəllim cümləsini çalır və səsin haradan gəldiyini göstərir',
+              ),
+              onTap: () async {
+                final r = await Speech.instance.diagnose(tHello(false));
+                if (!context.mounted) return;
+                await showDialog<void>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('Səs yoxlaması'),
+                    content: SelectableText(r),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Bağla'),
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
             SwitchListTile(
               title: const Text('Bütün mərtəbələr açıq olsun'),

@@ -194,6 +194,7 @@ export function buildSchool(floorDefs, schoolName, courtDefs = []) {
     const fcol = [];
     const fwalls = [];
     const fseats = [];
+    const flockers = [];
     {
       // Bu blokda box/plane/group mərtəbənin öz qrupuna yazır
       const group = fg;
@@ -218,6 +219,8 @@ export function buildSchool(floorDefs, schoolName, courtDefs = []) {
   const woodMat = new THREE.MeshStandardMaterial({ map: T.woodFloorTexture(), roughness: 0.7 });
   const deskMat = mat('#D7A86E', { roughness: 0.6 });
   const legMat = mat('#90A4AE', { metalness: 0.4, roughness: 0.5 });
+  const edgeMat = mat('#8D6E63', { roughness: 0.6 });
+  const shelfMat = mat('#B0BEC5', { roughness: 0.7 });
 
   roomDefs.forEach((def, i) => {
     const side = i % 2 === 0 ? -1 : 1;
@@ -319,15 +322,27 @@ export function buildSchool(floorDefs, schoolName, courtDefs = []) {
         group.add(it);
       }
     } else if (def.id !== 'idman' && def.id !== 'musiqi') {
+      const chairMat = mat(def.color, { roughness: 0.55 });
       for (let r = 0; r < 3; r++) {
         for (const dz of [-2.2, 2.2]) {
           const dx = xIn + side * (2.6 + r * 2.1);
-          box(0.8, 0.08, 1.6, dx, 0.72, zc + dz, deskMat);
-          for (const lz of [-0.7, 0.7]) box(0.06, 0.7, 0.06, dx, 0.35, zc + dz + lz, legMat, { collide: false });
+          const z = zc + dz;
+          // Parta: taxta üst, kənar zolaq, metal çərçivə, altda kitab rəfi
+          box(0.8, 0.045, 1.6, dx, 0.745, z, deskMat);
+          box(0.82, 0.03, 1.62, dx, 0.71, z, edgeMat, { collide: false, shadow: false });
+          for (const lx of [-0.34, 0.34]) for (const lz of [-0.74, 0.74]) box(0.04, 0.7, 0.04, dx + lx, 0.35, z + lz, legMat, { collide: false });
+          for (const lz of [-0.74, 0.74]) box(0.72, 0.03, 0.03, dx, 0.1, z + lz, legMat, { collide: false, shadow: false });
+          box(0.6, 0.02, 1.48, dx + side * 0.05, 0.56, z, shelfMat, { collide: false, shadow: false });
           // Uşağın öz sinfində hər partada iki şagird oturur
-          for (const cz of def.home ? [-0.4, 0.4] : [0]) {
-            box(0.45, 0.06, 0.42, dx - side * 0.6, 0.45, zc + dz + cz, mat(def.color), { collide: false });
-            fseats.push(new THREE.Vector3(dx - side * 0.6, 0.48 + fi * FH, zc + dz + cz));
+          for (const cz of [-0.4, 0.4]) {
+            const sx = dx - side * 0.6;
+            const sz = z + cz;
+            // Stul: oturacaq, söykənəcək, dörd metal ayaq
+            box(0.42, 0.04, 0.4, sx, 0.46, sz, chairMat, { collide: false });
+            box(0.03, 0.3, 0.38, sx - side * 0.21, 0.74, sz, chairMat, { collide: false });
+            for (const b of [-1, 1]) box(0.025, 0.36, 0.025, sx - side * 0.2, 0.62, sz + b * 0.17, legMat, { collide: false, shadow: false });
+            for (const lx of [-0.18, 0.18]) for (const lz of [-0.17, 0.17]) box(0.025, 0.45, 0.025, sx + lx, 0.225, sz + lz, legMat, { collide: false, shadow: false });
+            fseats.push(new THREE.Vector3(sx, 0.48 + fi * FH, sz));
           }
           if (def.id === 'informatika') {
             const mon = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.5, 0.7), mat('#263238'));
@@ -502,9 +517,78 @@ export function buildSchool(floorDefs, schoolName, courtDefs = []) {
         if (r.light) r.light.y += fi * FH;
         allRooms.push(r);
       }
+      // ---------- Dəhliz: şəkillər, portretlər, çanta şkafları ----------
+      const frameM = mat('#6D4C41', { roughness: 0.5 });
+      const goldM = mat('#C9A227', { metalness: 0.5, roughness: 0.4 });
+      const lockerColors = ['#1E88E5', '#43A047', '#FB8C00', '#E53935'];
+      let pic = fi * 7;
+      for (let k = 0; k < perSide; k++) {
+        for (const side of [-1, 1]) {
+          const zc = L.front - 1 - L.roomW / 2 - k * L.roomW;
+          const wx = side * (L.halfW - 0.15);
+          for (const seg of [1, -1]) {
+            const z = zc + seg * 3.2;
+            if (z < zS + 0.5) continue;
+            const lockers = fi === 0 && k < 2 && seg === 1;
+            if (lockers) {
+              // 4 şkaf: qapısı açılır, içində çanta, kitab
+              for (let n = 0; n < 4; n++) {
+                const lz = z - 1.05 + n * 0.7;
+                const lx = side * (L.halfW - 0.39);
+                const col = mat(lockerColors[(n + k) % 4], { roughness: 0.5, metalness: 0.2 });
+                box(0.48, 1.8, 0.04, lx, 0.92, lz - 0.33, col);
+                box(0.48, 0.04, 0.66, lx, 1.8, lz, col, { collide: false });
+                box(0.48, 0.04, 0.66, lx, 0.04, lz, col, { collide: false });
+                box(0.04, 1.8, 0.66, wx - side * 0.02, 0.92, lz, mat('#455A64'), { collide: false, shadow: false });
+                box(0.44, 0.03, 0.6, lx, 1.2, lz, mat('#90A4AE'), { collide: false, shadow: false });
+                colliders.push({ minX: Math.min(lx - side * 0.26, wx), maxX: Math.max(lx - side * 0.26, wx), minZ: lz - 0.34, maxZ: lz + 0.34 });
+                // İçəridəki çanta və kitablar
+                const bagIn = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.36, 0.22), mat(lockerColors[(n + k + 2) % 4]));
+                bagIn.position.set(lx, 0.25, lz);
+                bagIn.userData.inLocker = true;
+                group.add(bagIn);
+                for (let b = 0; b < 3; b++) {
+                  const bk = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.26, 0.04), mat(lockerColors[(b + n) % 4]));
+                  bk.position.set(lx, 1.36, lz - 0.15 + b * 0.06);
+                  bk.userData.inLocker = true;
+                  group.add(bk);
+                }
+                // Qapı: menteşə üzərində fırlanır
+                const pivot = new THREE.Group();
+                pivot.position.set(lx - side * 0.25, 0.92, lz - 0.32);
+                const door = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.76, 0.64), col);
+                door.position.set(0, 0, 0.32);
+                const handle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.16, 0.03), mat('#ECEFF1', { metalness: 0.6 }));
+                handle.position.set(-side * 0.03, 0.05, 0.58);
+                const vent = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.18, 0.4), mat('#263238'));
+                vent.position.set(0, 0.6, 0.32);
+                pivot.add(door, handle, vent);
+                pivot.userData.locker = { side, open: false, x: lx - side * 0.5, z: lz, item: new THREE.Vector3(lx, 0.7, lz) };
+                group.add(pivot);
+                flockers.push(pivot);
+              }
+              continue;
+            }
+            // Şəkil və ya portret: çərçivə içində
+            const portrait = pic % 2 === 1;
+            const w = portrait ? 0.75 : 1.2;
+            const h = portrait ? 1.0 : 0.9;
+            box(0.05, h + 0.12, w + 0.12, wx - side * 0.025, 1.75, z, portrait ? goldM : frameM, { collide: false, shadow: false });
+            const pm = new THREE.Mesh(
+              new THREE.PlaneGeometry(w, h),
+              new THREE.MeshStandardMaterial({ map: portrait ? T.portraitTexture(PORTRAITS[(pic >> 1) % PORTRAITS.length], pic) : T.paintingTexture(pic), roughness: 0.8 }),
+            );
+            pm.rotation.y = -side * Math.PI / 2;
+            pm.position.set(wx - side * 0.055, 1.75, z);
+            pm.userData.keep = true;
+            group.add(pm);
+            pic++;
+          }
+        }
+      }
     }
     const fw = mergeStatic(fg, fwalls, interactive);
-    floors.push({ group: fg, colliders: fcol, walls: fw, seats: fseats, pickables: fg.children.filter((o) => o.userData.pick), rooms: allRooms.filter((r) => r.floor === fi), title: fdef.title, emoji: fdef.emoji, need: fdef.need || 0 });
+    floors.push({ group: fg, colliders: fcol, walls: fw, seats: fseats, pickables: fg.children.filter((o) => o.userData.pick), lockers: flockers, rooms: allRooms.filter((r) => r.floor === fi), title: fdef.title, emoji: fdef.emoji, need: fdef.need || 0 });
   });
 
   // ---------- Həyət ----------
@@ -1133,4 +1217,103 @@ function addHome({ group, box, plane, colliders, seats }) {
     deskSeat,
     bed: { x: bx, z: bz, blanket, fold: blanketFold },
   };
+}
+
+// ---------- Partadakı kitab, dəftər, qələm ----------
+let PAGE_TEX = null;
+function pageTextures() {
+  if (PAGE_TEX) return PAGE_TEX;
+  const make = (draw) => {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 160;
+    const g = c.getContext('2d');
+    g.fillStyle = '#FFFDF5';
+    g.fillRect(0, 0, 128, 160);
+    draw(g);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  const text = (g) => {
+    g.fillStyle = '#9E9E9E';
+    for (let y = 16; y < 150; y += 11) g.fillRect(10, y, 70 + ((y * 7) % 38), 4);
+    g.fillStyle = '#64B5F6';
+    g.fillRect(14, 96, 44, 36);
+  };
+  const lines = (g) => {
+    g.strokeStyle = '#90CAF9';
+    g.lineWidth = 1;
+    for (let y = 14; y < 160; y += 10) {
+      g.beginPath();
+      g.moveTo(0, y);
+      g.lineTo(128, y);
+      g.stroke();
+    }
+    g.strokeStyle = '#EF9A9A';
+    g.beginPath();
+    g.moveTo(16, 0);
+    g.lineTo(16, 160);
+    g.stroke();
+  };
+  const written = (g) => {
+    lines(g);
+    g.strokeStyle = '#1A237E';
+    g.lineWidth = 2;
+    for (let y = 22; y < 120; y += 10) {
+      g.beginPath();
+      g.moveTo(20, y);
+      for (let x = 20; x < 100 + ((y * 13) % 20); x += 6) g.lineTo(x, y + Math.sin(x * 0.9 + y) * 2.5);
+      g.stroke();
+    }
+  };
+  PAGE_TEX = { text: make(text), lines: make(lines), written: make(written) };
+  return PAGE_TEX;
+}
+const PORTRAITS = ['Nizami Gəncəvi', 'Məhəmməd Füzuli', 'İmadəddin Nəsimi', 'Mirzə Ələkbər Sabir', 'Üzeyir Hacıbəyli', 'Xurşidbanu Natəvan', 'Hüseyn Cavid', 'Səməd Vurğun'];
+const BOOK_COLORS = ['#E53935', '#1E88E5', '#43A047', '#FB8C00', '#8E24AA', '#00897B'];
+export function deskKit(group, x, z, side, y0) {
+  const tx = pageTextures();
+  const kit = new THREE.Group();
+  kit.position.set(x, 0.77, z);
+  kit.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2; // şagirdə tərəf
+  const col = BOOK_COLORS[Math.floor(Math.abs(z * 7.3)) % BOOK_COLORS.length];
+  const cover = new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 });
+  const nbCover = new THREE.MeshStandardMaterial({ color: '#29B6F6', roughness: 0.6 });
+  // Bağlı kitab və dəftər
+  const closed = new THREE.Group();
+  const b = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.03, 0.27), cover);
+  b.position.set(-0.14, 0.015, 0);
+  const n = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.012, 0.23), nbCover);
+  n.position.set(0.14, 0.006, 0.02);
+  closed.add(b, n);
+  // Açıq kitab və dəftər
+  const open = new THREE.Group();
+  const pageM = new THREE.MeshStandardMaterial({ map: tx.text, roughness: 0.9 });
+  const bc = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.01, 0.26), cover);
+  bc.position.set(-0.14, 0.005, 0);
+  open.add(bc);
+  for (const s of [-1, 1]) {
+    const pg = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.018, 0.24), pageM);
+    pg.position.set(-0.14 + s * 0.088, 0.016, 0);
+    pg.rotation.z = -s * 0.06;
+    open.add(pg);
+  }
+  const nb = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.008, 0.21), nbCover);
+  nb.position.set(0.2, 0.004, 0.02);
+  const page = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.2), new THREE.MeshStandardMaterial({ map: tx.lines, roughness: 0.9 }));
+  page.rotation.x = -Math.PI / 2;
+  page.position.set(0.27, 0.01, 0.02);
+  const page2 = page.clone();
+  page2.position.x = 0.13;
+  open.add(nb, page, page2);
+  open.visible = false;
+  const pen = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.14, 6), new THREE.MeshStandardMaterial({ color: '#1A237E' }));
+  pen.rotation.z = Math.PI / 2;
+  pen.rotation.y = 0.4;
+  pen.position.set(0.33, 0.01, -0.09);
+  kit.add(closed, open, pen);
+  kit.userData.kit = true;
+  group.add(kit);
+  return { kit, closed, open, page, pen, tex: tx, x, z, y: y0 };
 }

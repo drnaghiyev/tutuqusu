@@ -167,6 +167,7 @@ Map<String, Object> schoolDay(int grade, {DateTime? now}) {
     t += 45 + (i == 1 ? 20 : 10); // 2-ci dərsdən sonra böyük tənəffüs
   }
   return {
+    'grade': grade,
     'weekday': weekdayNames[d.weekday] ?? '',
     'weekend': d.weekday >= 6,
     'lunchAfter': 1,

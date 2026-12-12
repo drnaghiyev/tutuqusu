@@ -44,7 +44,7 @@
   #acts button.on { background: #26A69A; }
   #acts button.on small { color: #fff; }
   #acts button.hint { background: #FFF59D; animation: pulse 1s infinite; }
-  #actThrow { display: none; }
+  #actThrow, #actLocker { display: none; }
   @keyframes pulse { 50% { transform: scale(1.08); } }
   body.inroom #acts { bottom: 190px; }
   #night { position: fixed; inset: 0; background: radial-gradient(circle at 50% 40%, #283593, #0B0F2E 70%); opacity: 0; pointer-events: none;
@@ -68,6 +68,40 @@
     background: #FFFDF7; border-radius: 26px; padding: 14px 16px; box-shadow: 0 6px 24px rgba(0,0,0,.28); border: 4px solid #5C6BC0; }
   #lessonQ { font-size: 21px; font-weight: 800; color: #37474F; }
   #lessonV { font-size: 40px; text-align: center; margin: 4px 0; word-break: break-all; }
+  #lessonTools { display: flex; gap: 8px; margin-top: 8px; }
+  #lessonTools #lessonX { margin-top: 0; }
+  #lessonTools button { flex: 1; border: 0; border-radius: 14px; padding: 9px 4px; font-size: 16px; font-weight: 800; background: #FFF8E1; color: #5D4037; }
+  #chalk { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 8; background: rgba(0,0,0,.3); }
+  #chalk .cb { width: min(560px, 92vw); padding: 16px 20px; border-radius: 10px; border: 12px solid #8D6E63; background: #2E5E4E;
+    color: #F5F5F5; font-family: 'Comic Sans MS', 'Chalkboard SE', 'Segoe Print', cursive; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+  #chalk .ct { font-size: 18px; opacity: .8; }
+  #chalkQ { font-size: 38px; text-align: center; margin: 8px 0; }
+  #chalkA { font-size: 44px; text-align: center; color: #FFF59D; min-height: 54px; }
+  #chalkSteps { font-size: 24px; text-align: center; color: #B2EBF2; }
+  #chalkS { font-size: 20px; text-align: center; margin: 6px 0; font-weight: 800; }
+  #chalkPad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 6px; }
+  #chalkPad button { border: 2px solid rgba(255,255,255,.5); background: rgba(255,255,255,.08); color: #fff; font: inherit; font-size: 26px; padding: 8px 0; border-radius: 12px; }
+  #chalkPad button.go { background: #43A047; border-color: #43A047; grid-column: span 2; }
+  #paper { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 8; background: rgba(0,0,0,.35); }
+  #paper .sheet { width: min(620px, 92vw); max-height: 88vh; overflow-y: auto; padding: 18px 22px 18px 54px; border-radius: 6px;
+    background: repeating-linear-gradient(#FFFEF8 0 31px, #B3D4F5 31px 32px); box-shadow: 0 10px 30px rgba(0,0,0,.35);
+    position: relative; font-family: 'Comic Sans MS', 'Chalkboard SE', 'Segoe Print', cursive; color: #263238; }
+  #paper .sheet::before { content: ''; position: absolute; left: 40px; top: 0; bottom: 0; width: 2px; background: #EF9A9A; }
+  #paper h3 { margin: 0 0 8px; font-size: 26px; color: #283593; }
+  .pq { margin: 10px 0 14px; }
+  .pqt { font-size: 20px; margin-bottom: 6px; }
+  .pqt .pe { font-size: 24px; }
+  .grade { font-size: 30px; font-weight: 900; }
+  .g-ok { color: #D32F2F; } .g-bad { color: #D32F2F; }
+  .popt { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; text-align: left;
+    font: inherit; font-size: 19px; padding: 4px 2px; color: #263238; }
+  .popt .circ { width: 22px; height: 22px; border: 2px solid #455A64; border-radius: 50%; flex: none; position: relative; }
+  .popt.on .circ::after { content: '✔'; position: absolute; left: 1px; top: -12px; font-size: 28px; color: #1A237E; font-weight: 900; }
+  .popt.right { text-decoration: underline wavy #D32F2F; }
+  .popt .sw { width: 22px; height: 22px; border-radius: 4px; display: inline-block; }
+  #paperGo { margin-top: 8px; border: 0; border-radius: 16px; padding: 12px 22px; font-size: 20px; font-weight: 800; background: #43A047; color: #fff; }
+  #paperRes { margin-top: 10px; font-size: 22px; font-weight: 800; color: #C62828; }
+  #paperRes .big { font-size: 44px; border: 3px solid #C62828; border-radius: 50%; padding: 0 14px; }
   #lessonS { font-size: 18px; font-weight: 700; color: #3949AB; margin-top: 6px; }
   #lessonO { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 10px; }
   #lessonX { margin-top: 10px; width: 100%; border: 0; background: #ECEFF1; font-size: 16px; padding: 8px; border-radius: 14px; font-weight: 700; }
@@ -105,13 +139,16 @@
   <button id="actSit">🪑<small>Otur</small></button>
   <button id="actGrab">✋<small>Götür</small></button>
   <button id="actThrow">🤾<small>At</small></button>
+  <button id="actLocker">🗄️<small>Şkaf</small></button>
   <button id="actWave">👋<small>Salam</small></button>
 </div>
 <div id="panel"></div>
 <div id="talk"><div id="talkQ"></div><div id="talkV"></div><div id="talkO"></div><button id="talkX">Sonra 👋</button></div>
 <button id="clock"></button>
 <button id="hwBtn" aria-label="Ev tapşırığı">📒</button>
-<div id="lesson"><span id="lessonN"></span><div id="lessonQ"></div><div id="lessonV"></div><div id="lessonO"></div><div id="lessonS"></div><button id="lessonX">Dərsdən çıx</button></div>
+<div id="lesson"><span id="lessonN"></span><div id="lessonQ"></div><div id="lessonV"></div><div id="lessonO"></div><div id="lessonS"></div><div id="lessonTools"><button id="lessonBook">📖 Kitab</button><button id="lessonWrite">✏️ Yaz</button><button id="lessonX">Dərsdən çıx</button></div></div>
+<div id="chalk"><div class="cb"><div class="ct">🧑‍🏫 Lövhə: misalı həll et</div><div id="chalkQ"></div><div id="chalkA"></div><div id="chalkSteps"></div><div id="chalkS"></div><div id="chalkPad"></div></div></div>
+<div id="paper"><div class="sheet"><h3>📝 Test vərəqi</h3><div id="paperQs"></div><button id="paperGo">✅ Təhvil ver</button><div id="paperRes"></div></div></div>
 <button id="bellBtn" aria-label="Zəng">🔔</button>
 <button id="bellGo">🏫 Sinfə get</button>
 <div id="fade"></div>

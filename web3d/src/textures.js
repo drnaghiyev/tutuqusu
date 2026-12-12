@@ -282,3 +282,91 @@ export function ceilingTexture() {
   g.strokeRect(0, 0, 128, 128);
   return tex(c, 1, 1);
 }
+
+/** Dəhliz üçün şəkil: mənzərə (dağ, göl, günəş) və ya uşaq rəsmi. */
+export function paintingTexture(seed = 0) {
+  const [c, g] = canvas(256, 192);
+  const r = (k) => ((Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453) % 1 + 1) % 1;
+  const sky = g.createLinearGradient(0, 0, 0, 120);
+  const skies = [['#81D4FA', '#E1F5FE'], ['#FFAB91', '#FFF3E0'], ['#B39DDB', '#FCE4EC'], ['#80DEEA', '#F1F8E9']];
+  const [s1, s2] = skies[seed % skies.length];
+  sky.addColorStop(0, s1);
+  sky.addColorStop(1, s2);
+  g.fillStyle = sky;
+  g.fillRect(0, 0, 256, 192);
+  g.fillStyle = '#FFD54F';
+  g.beginPath();
+  g.arc(40 + r(1) * 170, 30 + r(2) * 30, 16, 0, Math.PI * 2);
+  g.fill();
+  const hills = ['#5D8A66', '#7CB342', '#8D6E63', '#607D8B'];
+  for (let k = 0; k < 3; k++) {
+    g.fillStyle = hills[(seed + k) % hills.length];
+    g.beginPath();
+    g.moveTo(0, 192);
+    const base = 90 + k * 25;
+    for (let x = 0; x <= 256; x += 32) g.lineTo(x, base - Math.abs(Math.sin(x * 0.02 + seed + k)) * (50 - k * 12));
+    g.lineTo(256, 192);
+    g.fill();
+  }
+  g.fillStyle = '#4FC3F7';
+  g.fillRect(0, 160, 256, 32);
+  for (let k = 0; k < 4; k++) {
+    const x = 20 + r(k + 5) * 216;
+    g.fillStyle = '#5D4037';
+    g.fillRect(x - 2, 140, 4, 20);
+    g.fillStyle = '#2E7D32';
+    g.beginPath();
+    g.arc(x, 136, 10, 0, Math.PI * 2);
+    g.fill();
+  }
+  return tex(c);
+}
+
+/** Portret (stilizə olunmuş) və altında ad lövhəsi. */
+export function portraitTexture(name, seed = 0) {
+  const [c, g] = canvas(192, 256);
+  const bgs = ['#5D4037', '#37474F', '#4E342E', '#263238', '#3E2723'];
+  g.fillStyle = bgs[seed % bgs.length];
+  g.fillRect(0, 0, 192, 256);
+  const grd = g.createRadialGradient(96, 100, 10, 96, 100, 120);
+  grd.addColorStop(0, 'rgba(255,224,178,0.35)');
+  grd.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 192, 256);
+  // Çiyinlər və geyim
+  g.fillStyle = ['#1A237E', '#004D40', '#4A148C', '#BF360C', '#212121'][seed % 5];
+  g.beginPath();
+  g.ellipse(96, 230, 80, 55, 0, Math.PI, 0);
+  g.fill();
+  // Üz
+  g.fillStyle = '#E0AC69';
+  g.beginPath();
+  g.ellipse(96, 112, 38, 48, 0, 0, Math.PI * 2);
+  g.fill();
+  // Saç / papaq
+  g.fillStyle = seed % 3 === 0 ? '#ECEFF1' : '#3E2723';
+  g.beginPath();
+  g.ellipse(96, 80, 42, 26, 0, Math.PI, 0);
+  g.fill();
+  if (seed % 2 === 0) {
+    // Bığ və saqqal
+    g.fillStyle = '#4E342E';
+    g.beginPath();
+    g.ellipse(96, 140, 30, 22, 0, 0, Math.PI);
+    g.fill();
+  }
+  g.fillStyle = '#263238';
+  for (const x of [82, 110]) {
+    g.beginPath();
+    g.arc(x, 108, 4, 0, Math.PI * 2);
+    g.fill();
+  }
+  // Ad lövhəsi
+  g.fillStyle = '#C9A227';
+  g.fillRect(16, 222, 160, 26);
+  g.fillStyle = '#212121';
+  g.font = 'bold 17px sans-serif';
+  g.textAlign = 'center';
+  g.fillText(name, 96, 241, 150);
+  return tex(c);
+}

@@ -36,7 +36,9 @@ class Speech {
           .where((a) => a.startsWith('assets/audio/') && a.endsWith('.mp3'))
           .map((a) => a.substring('assets/audio/'.length, a.length - 4))
           .toSet();
-    } catch (_) {}
+    } catch (e) {
+      initError = '$e';
+    }
     _player.onPlayerComplete.listen((_) => _finishPlaying());
     try {
       for (final lang in ['az-AZ', 'az', 'tr-TR']) {
@@ -52,6 +54,31 @@ class Speech {
   }
 
   int get bundledCount => _bundled.length;
+
+  // Səs yoxlaması üçün: sonuncu ifadə nə ilə səsləndi
+  String lastSource = '';
+  String lastError = '';
+  int lastMs = 0;
+  String initError = '';
+
+  /// Valideyn bölməsindəki "Səsi yoxla" düyməsi üçün hesabat.
+  Future<String> diagnose(Phrase test) async {
+    lastError = '';
+    lastSource = '';
+    await stop();
+    await _playOne(test);
+    final lines = [
+      'Tətbiqdəki səs faylları: $bundledCount',
+      if (initError.isNotEmpty) 'Siyahı xətası: $initError',
+      'Bu faylı var: ${hasBundled(test.id) ? "bəli" : "xeyr"}',
+      'Səsləndi: $lastSource${lastMs > 0 ? " ($lastMs ms)" : ""}',
+      if (lastError.isNotEmpty) 'Xəta: $lastError',
+      'Valideyn səsi açıq: ${AppSettings.instance.useParentVoice ? "bəli" : "xeyr"}',
+      'Telefon TTS dili: ${language ?? "-"}',
+    ];
+    return lines.join('\n');
+  }
+
   bool hasBundled(String id) => _bundled.contains(id);
 
   void _finishPlaying() {
@@ -117,15 +144,26 @@ class Speech {
     if (src != null) {
       final c = Completer<void>();
       _playing = c;
+      final sw = Stopwatch()..start();
       try {
-        await _player.setPlaybackRate(s.playbackRate);
+        try {
+          // Köhnə Android-də sürət dəyişmək olmaya bilər: səs yenə çalınsın
+          await _player.setPlaybackRate(s.playbackRate);
+        } catch (e) {
+          lastError = 'Sürət: $e';
+        }
         await _player.play(src);
         await c.future.timeout(const Duration(seconds: 15), onTimeout: () {});
-      } catch (_) {
+        lastSource = own != null ? 'valideyn səsi' : 'fayl (${p.id}.mp3)';
+        lastMs = sw.elapsedMilliseconds;
+        return;
+      } catch (e) {
+        lastError = 'Fayl çalınmadı (${p.id}): $e';
         _finishPlaying();
+        // Fayl çalınmadısa, heç olmasa telefonun səsi ilə desin
       }
-      return;
     }
+    lastSource = 'telefonun TTS səsi';
     try {
       await _tts.setSpeechRate(p.slow ? s.speechRate * 0.7 : s.speechRate);
       await _tts.setPitch(1.05);

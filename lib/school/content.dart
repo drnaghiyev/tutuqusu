@@ -4,6 +4,7 @@ library;
 
 import '../data/phrases.dart';
 import 'arena_content.dart';
+import 'answer_voice.dart';
 import 'class_phrases.dart';
 
 // ---------- Rəqəmlər ----------
@@ -492,6 +493,7 @@ const drawPrompt = Phrase('draw_prompt', 'Gəl, şəkil çəkək!');
 List<Phrase> schoolPhrases() => [
   ...arenaPhrases(),
   ...classPhrases(),
+  ...answerPhrases(),
   for (var n = 0; n <= 100; n++) numPhrase(n),
   plus,
   minus,

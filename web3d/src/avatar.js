@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // Personaj seçimləri. Flutter tərəfi də eyni açarları işlədir.
 export const DEFAULT_AVATAR = {
@@ -120,76 +121,238 @@ function accessoryMesh(kind, cfg) {
   return g;
 }
 
-/** Sadə, mehriban, aşağı poliqonlu 3D personaj. */
+// ---------- Birləşdirmə: bir qrupun hərəkətsiz hissələri bir meşə ----------
+function mergeInto(group) {
+  const buckets = new Map();
+  for (const o of [...group.children]) {
+    if (!o.isMesh || o.userData.live) continue;
+    const k = o.material.uuid;
+    if (!buckets.has(k)) buckets.set(k, []);
+    buckets.get(k).push(o);
+  }
+  for (const list of buckets.values()) {
+    if (list.length < 2) continue;
+    const geos = list.map((o) => {
+      o.updateMatrix();
+      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(n)) g.deleteAttribute(n);
+      g.applyMatrix4(o.matrix);
+      return g;
+    });
+    const geo = mergeGeometries(geos, false);
+    if (!geo) continue;
+    const m = new THREE.Mesh(geo, list[0].material);
+    for (const o of list) {
+      group.remove(o);
+      o.geometry.dispose();
+    }
+    group.add(m);
+  }
+  return group;
+}
+
+const add = (g, geo, m, x = 0, y = 0, z = 0) => {
+  const o = new THREE.Mesh(geo, m);
+  o.position.set(x, y, z);
+  g.add(o);
+  return o;
+};
+const cap = (r, l) => new THREE.CapsuleGeometry(r, l, 4, 10);
+
+/** Beş barmaqlı əl (bir meşə). Ovuc aşağı baxır, barmaqlar -y istiqamətində. */
+function handGeo() {
+  const parts = [];
+  const palm = new THREE.BoxGeometry(0.085, 0.085, 0.04);
+  palm.translate(0, -0.04, 0);
+  parts.push(palm);
+  for (let i = 0; i < 4; i++) {
+    const f = new THREE.CapsuleGeometry(0.011, 0.045 + (i === 1 || i === 2 ? 0.01 : 0), 3, 6);
+    f.translate(-0.03 + i * 0.02, -0.11, 0);
+    parts.push(f);
+  }
+  const th = new THREE.CapsuleGeometry(0.012, 0.035, 3, 6);
+  th.rotateZ(0.7);
+  th.rotateY(-0.5);
+  th.translate(0.052, -0.05, 0.018);
+  parts.push(th);
+  const geos = parts.map((g) => {
+    const n = g.index ? g.toNonIndexed() : g;
+    return n;
+  });
+  return mergeGeometries(geos, false);
+}
+let HAND = null;
+
+/**
+ * Personaj: oynaqlı qollar (çiyin, dirsək, barmaqlı əl), ayaqlar (bud, diz,
+ * ayaqqabı), paltar növləri və çiyində çanta.
+ * cfg.outfit: tshirt | shirt | jacket | dress | uniform | hoodie
+ * cfg.bag: çantanın rəngi (yoxdursa çanta yoxdur)
+ */
 export function buildAvatar(input) {
   const cfg = { ...DEFAULT_AVATAR, ...(input || {}) };
+  const outfit = cfg.outfit || 'tshirt';
   const root = new THREE.Group();
   const skin = mat(cfg.skin);
   const shirt = mat(cfg.shirt);
   const pants = mat(cfg.pants);
-  const shoes = mat(cfg.shoes);
+  const shoes = mat(cfg.shoes, { roughness: 0.5 });
+  const sole = mat('#EEEEEE');
+  const jacketM = mat(cfg.jacket || '#37474F');
+  const sleeveM = outfit === 'jacket' || outfit === 'uniform' ? jacketM : shirt;
+  const longSleeve = outfit !== 'tshirt' && outfit !== 'dress';
+  if (!HAND) HAND = handGeo();
 
+  // ---------- Ayaqlar: bud → diz → baldır, ayaqqabı ----------
   const legs = [];
-  for (const x of [-0.12, 0.12]) {
-    const pivot = new THREE.Group();
-    pivot.position.set(x, 0.68, 0);
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.42, 6, 12), pants);
-    leg.position.y = -0.3;
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.26), shoes);
-    shoe.position.set(0, -0.62, 0.04);
-    pivot.add(leg, shoe);
-    root.add(pivot);
-    legs.push(pivot);
+  const knees = [];
+  for (const x of [-0.11, 0.11]) {
+    const hip = new THREE.Group();
+    hip.position.set(x, 0.7, 0);
+    const thighM = outfit === 'dress' ? skin : pants;
+    add(hip, cap(0.088, 0.22), thighM, 0, -0.17, 0);
+    const knee = new THREE.Group();
+    knee.position.y = -0.34;
+    add(knee, cap(0.075, 0.2), outfit === 'dress' ? mat('#FFFFFF') : pants, 0, -0.15, 0);
+    add(knee, new THREE.BoxGeometry(0.15, 0.09, 0.25), shoes, 0, -0.3, 0.045);
+    add(knee, new THREE.BoxGeometry(0.155, 0.03, 0.26), sole, 0, -0.345, 0.045);
+    mergeInto(knee);
+    mergeInto(hip);
+    hip.add(knee);
+    root.add(hip);
+    legs.push(hip);
+    knees.push(knee);
   }
 
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.27, 0.32, 8, 16), shirt);
+  // ---------- Bədən (paltar, boyun, çanta) ----------
+  const body = new THREE.Group();
   body.position.y = 0.98;
-  body.scale.z = 0.75;
+  const torso = add(body, cap(0.245, 0.3), outfit === 'jacket' || outfit === 'uniform' ? jacketM : shirt, 0, 0, 0);
+  torso.scale.z = 0.72;
+  add(body, new THREE.CylinderGeometry(0.075, 0.085, 0.14, 12), skin, 0, 0.36, 0);
+  if (outfit === 'dress') {
+    // Don: aşağı genişlənən ətək
+    const skirt = add(body, new THREE.CylinderGeometry(0.22, 0.36, 0.38, 20, 1, true), shirt, 0, -0.33, 0);
+    skirt.material = shirt.clone();
+    skirt.material.side = THREE.DoubleSide;
+    add(body, new THREE.TorusGeometry(0.2, 0.025, 6, 20), mat('#FFFFFF'), 0, -0.13, 0).rotation.x = Math.PI / 2;
+  } else {
+    add(body, new THREE.CylinderGeometry(0.235, 0.235, 0.08, 18), mat('#4E342E'), 0, -0.24, 0).scale.z = 0.74; // kəmər
+  }
+  if (outfit === 'shirt' || outfit === 'uniform') {
+    // Yaxalıq
+    for (const s of [-1, 1]) {
+      const c = add(body, new THREE.BoxGeometry(0.11, 0.03, 0.07), mat('#FFFFFF'), s * 0.06, 0.29, 0.13);
+      c.rotation.z = s * -0.5;
+      c.rotation.y = s * 0.4;
+    }
+  }
+  if (outfit === 'uniform') {
+    // Forma: ağ köynək üstündən jilet və qalstuk
+    add(body, new THREE.BoxGeometry(0.12, 0.36, 0.02), mat('#FFFFFF'), 0, 0.05, 0.172);
+    const tie = add(body, new THREE.BoxGeometry(0.045, 0.24, 0.02), mat(cfg.tie || '#C62828'), 0, 0.1, 0.185);
+    tie.rotation.z = 0.02;
+  }
+  if (outfit === 'jacket') {
+    // Açıq gödəkçə: içdən köynək görünür, zəncir xətti
+    add(body, new THREE.BoxGeometry(0.13, 0.42, 0.02), shirt, 0, 0.02, 0.172);
+    for (const s of [-1, 1]) add(body, new THREE.BoxGeometry(0.012, 0.44, 0.03), mat('#B0BEC5'), s * 0.068, 0.02, 0.178);
+  }
+  if (outfit === 'hoodie') {
+    const hood = add(body, new THREE.TorusGeometry(0.15, 0.06, 8, 18), shirt, 0, 0.3, -0.1);
+    hood.rotation.x = 1.2;
+    add(body, new THREE.BoxGeometry(0.22, 0.1, 0.02), shirt, 0, -0.12, 0.175);
+    for (const s of [-1, 1]) add(body, new THREE.CylinderGeometry(0.008, 0.008, 0.16, 6), mat('#FFFFFF'), s * 0.05, 0.2, 0.18);
+  }
+  if (outfit === 'tshirt') {
+    // Futbolkada şəkil (ulduz)
+    const star = add(body, new THREE.CircleGeometry(0.07, 5), mat('#FFFFFF'), 0, 0.08, 0.178);
+    star.rotation.z = Math.PI / 2;
+  }
+  if (cfg.bag) {
+    // Arxada çanta və çiyinlərdən keçən qayışlar
+    const bagM = mat(cfg.bag);
+    add(body, new THREE.BoxGeometry(0.34, 0.4, 0.16), bagM, 0, 0.02, -0.27);
+    add(body, new THREE.BoxGeometry(0.3, 0.16, 0.05), mat('#FFFFFF', { roughness: 0.6 }), 0, -0.06, -0.36).material.color.lerp(new THREE.Color(cfg.bag), 0.6);
+    add(body, new THREE.BoxGeometry(0.36, 0.06, 0.17), bagM, 0, 0.23, -0.27);
+    const strapM = mat(new THREE.Color(cfg.bag).multiplyScalar(0.7));
+    for (const s of [-1, 1]) {
+      const st = add(body, new THREE.BoxGeometry(0.04, 0.5, 0.02), strapM, s * 0.12, 0.08, 0.17);
+      st.rotation.x = -0.05;
+      const top = add(body, new THREE.BoxGeometry(0.04, 0.025, 0.36), strapM, s * 0.12, 0.31, -0.03);
+      top.rotation.x = 0.05;
+    }
+  }
+  mergeInto(body);
   root.add(body);
 
+  // ---------- Qollar: çiyin → dirsək → əl ----------
   const arms = [];
+  const elbows = [];
+  const hands = [];
   for (const s of [-1, 1]) {
     const pivot = new THREE.Group();
-    pivot.position.set(s * 0.34, 1.2, 0);
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.36, 6, 12), shirt);
-    arm.position.y = -0.22;
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 10), skin);
-    hand.position.y = -0.48;
-    pivot.add(arm, hand);
+    pivot.position.set(s * 0.31, 1.2, 0);
+    add(pivot, cap(0.068, 0.17), sleeveM, 0, -0.13, 0);
+    add(pivot, new THREE.SphereGeometry(0.075, 10, 8), sleeveM, 0, 0, 0);
+    const elbow = new THREE.Group();
+    elbow.position.y = -0.27;
+    add(elbow, cap(0.058, 0.16), longSleeve ? sleeveM : skin, 0, -0.12, 0);
+    if (longSleeve) add(elbow, new THREE.CylinderGeometry(0.064, 0.064, 0.04, 10), outfit === 'jacket' ? jacketM : mat('#FFFFFF'), 0, -0.21, 0);
+    const hand = new THREE.Group();
+    hand.position.y = -0.25;
+    const h = add(hand, HAND, skin, 0, 0, 0);
+    h.rotation.y = s * Math.PI / 2; // ovuc bədənə baxır
+    mergeInto(elbow);
+    mergeInto(pivot);
+    elbow.add(hand);
+    pivot.add(elbow);
     pivot.rotation.z = s * 0.08;
     root.add(pivot);
     arms.push(pivot);
+    elbows.push(elbow);
+    hands.push(hand);
   }
 
+  // ---------- Baş ----------
   const head = new THREE.Group();
   head.position.y = 1.6;
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.3, 32, 24), skin);
-  head.add(skull);
-  const eyeM = mat('#1B1B1B', { roughness: 0.3 });
+  const headIn = new THREE.Group();
+  headIn.scale.setScalar(0.92);
+  head.add(headIn);
+  const skull = add(headIn, new THREE.SphereGeometry(0.3, 28, 20), skin);
+  skull.scale.set(0.96, 1, 0.98);
+  for (const s of [-1, 1]) add(headIn, new THREE.SphereGeometry(0.06, 10, 8), skin, s * 0.29, 0, 0).scale.set(0.5, 1, 0.8);
+  add(headIn, new THREE.SphereGeometry(0.032, 10, 8), skin, 0, -0.01, 0.295);
+  const white = mat('#FFFFFF', { roughness: 0.3 });
+  const iris = mat(cfg.eyes || '#4E342E', { roughness: 0.3 });
+  const dark = mat('#1B1B1B', { roughness: 0.3 });
   const shineM = mat('#FFFFFF', { emissive: '#FFFFFF', emissiveIntensity: 0.6 });
   for (const x of [-0.1, 0.1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), eyeM);
-    eye.position.set(x, 0.05, 0.265);
-    const shine = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), shineM);
-    shine.position.set(x + 0.015, 0.068, 0.305);
-    head.add(eye, shine);
+    add(headIn, new THREE.SphereGeometry(0.05, 14, 10), white, x, 0.05, 0.255).scale.z = 0.6;
+    add(headIn, new THREE.SphereGeometry(0.032, 12, 8), iris, x, 0.048, 0.28).scale.z = 0.5;
+    add(headIn, new THREE.SphereGeometry(0.017, 8, 6), dark, x, 0.048, 0.292);
+    add(headIn, new THREE.SphereGeometry(0.008, 6, 4), shineM, x + 0.012, 0.062, 0.297);
+    const brow = add(headIn, new THREE.BoxGeometry(0.075, 0.014, 0.015), mat(cfg.hairColor), x, 0.125, 0.27);
+    brow.rotation.z = x > 0 ? -0.12 : 0.12;
   }
-  const cheekM = mat('#F48FB1', { transparent: true, opacity: 0.7 });
+  const cheekM = mat('#F48FB1', { transparent: true, opacity: 0.5 });
   for (const x of [-0.17, 0.17]) {
-    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.045, 16), cheekM);
-    cheek.position.set(x, -0.04, 0.262);
+    const cheek = add(headIn, new THREE.CircleGeometry(0.04, 16), cheekM, x, -0.05, 0.255);
     cheek.rotation.y = x * 1.6;
-    head.add(cheek);
   }
-  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.014, 8, 20, Math.PI), mat('#8D3B3B'));
-  smile.position.set(0, -0.07, 0.275);
-  smile.rotation.z = Math.PI;
-  head.add(smile);
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), skin);
-  nose.position.set(0, -0.01, 0.3);
-  head.add(nose);
-  head.add(hairMesh(cfg.hair, cfg.hairColor));
-  head.add(accessoryMesh(cfg.accessory, cfg));
+  mergeInto(headIn);
+  // Ağız: danışanda və yeyəndə açılıb-bağlanır
+  const mouth = new THREE.Group();
+  mouth.position.set(0, -0.085, 0.268);
+  const lip = add(mouth, new THREE.TorusGeometry(0.05, 0.012, 6, 16, Math.PI), mat('#B5534F'));
+  lip.rotation.z = Math.PI;
+  const inner = add(mouth, new THREE.SphereGeometry(0.035, 12, 8), mat('#6D2424'), 0, -0.01, -0.005);
+  inner.scale.set(1.2, 0.05, 0.4);
+  headIn.add(mouth);
+  headIn.add(hairMesh(cfg.hair, cfg.hairColor));
+  headIn.add(accessoryMesh(cfg.accessory, cfg));
+  for (const c of headIn.children) if (c.isGroup && c !== mouth) mergeInto(c);
   root.add(head);
 
   // Kölgə ləkəsi
@@ -201,8 +364,42 @@ export function buildAvatar(input) {
   shadow.position.y = 0.01;
   root.add(shadow);
 
-  root.userData = { legs, arms, head, body, phase: 0, cfg };
+  root.userData = { legs, knees, arms, elbows, hands, head, body, mouth: inner, phase: 0, cfg };
   return root;
+}
+
+/** Ağzı aç (0..1): danışanda, yeyəndə. */
+export function setMouth(avatar, k) {
+  const m = avatar.userData.mouth;
+  if (m) m.scale.y = 0.05 + k * 0.9;
+}
+
+/** Əl verib görüşmək: sağ əl irəli, yuxarı-aşağı silkələnir. */
+export function shakeAvatar(avatar, t) {
+  const u = avatar.userData;
+  u.arms[1].rotation.x = -1.0 + Math.sin(t * 16) * 0.12;
+  u.arms[1].rotation.z = -0.25;
+  u.elbows[1].rotation.x = -0.35;
+}
+
+/** Yemək: əl dirsəkdən bükülüb ağıza gedir (k: 0 aşağı, 1 ağızda). */
+export function eatArm(avatar, k) {
+  const u = avatar.userData;
+  // Çiyin irəli-içəri, dirsək bükülür: əl çənəyə, ağıza çatır
+  u.arms[1].rotation.x = -0.3 - k * 1.15;
+  u.arms[1].rotation.y = -k * 0.75;
+  u.arms[1].rotation.z = -0.1 - k * 0.05;
+  u.elbows[1].rotation.x = -0.5 - k * 1.25;
+  u.hands[1].rotation.x = -k * 0.2;
+}
+
+/** Qolları və ayaqları normal vəziyyətə qaytar. */
+export function relaxAvatar(avatar) {
+  const u = avatar.userData;
+  for (const e of u.elbows || []) e.rotation.x = 0;
+  for (const k of u.knees || []) k.rotation.x = 0;
+  for (const h of u.hands || []) h.rotation.x = 0;
+  for (const a of u.arms || []) a.rotation.y = 0;
 }
 
 /** Yeriş və dayanma animasiyası. speed: 0..1 */
@@ -215,12 +412,19 @@ export function animateAvatar(avatar, dt, speed, t) {
     u.legs[1].rotation.x = -s;
     u.arms[0].rotation.x = -s * 0.8;
     u.arms[1].rotation.x = s * 0.8;
-    u.body.position.y = 0.98 + Math.abs(Math.cos(u.phase)) * 0.04;
-    u.head.position.y = 1.6 + Math.abs(Math.cos(u.phase)) * 0.04;
+    // Diz arxaya bükülür, dirsək bir az bükük qalır
+    if (u.knees) {
+      u.knees[0].rotation.x = Math.max(0, -s) * 1.1 + 0.05;
+      u.knees[1].rotation.x = Math.max(0, s) * 1.1 + 0.05;
+      u.elbows[0].rotation.x = -0.35 - Math.max(0, s) * 0.3;
+      u.elbows[1].rotation.x = -0.35 - Math.max(0, -s) * 0.3;
+    }
+    u.body.position.y = 0.98 - (u.drop || 0) + Math.abs(Math.cos(u.phase)) * 0.04;
+    u.head.position.y = 1.6 - (u.drop || 0) + Math.abs(Math.cos(u.phase)) * 0.04;
   } else {
-    for (const p of [...u.legs, ...u.arms]) p.rotation.x *= 0.8;
-    u.body.position.y = 0.98 + Math.sin(t * 2) * 0.01;
-    u.head.position.y = 1.6 + Math.sin(t * 2) * 0.012;
+    for (const p of [...u.legs, ...u.arms, ...(u.knees || []), ...(u.elbows || [])]) p.rotation.x *= 0.8;
+    u.body.position.y = 0.98 - (u.drop || 0) + Math.sin(t * 2) * 0.01;
+    u.head.position.y = 1.6 - (u.drop || 0) + Math.sin(t * 2) * 0.012;
     u.head.rotation.z = Math.sin(t * 0.9) * 0.04;
   }
 }
@@ -245,6 +449,11 @@ export function talkAvatar(avatar, t, k = 0) {
   u.arms[0].rotation.z = -0.25 - Math.max(0, Math.sin(a * 0.7)) * 0.3;
   u.arms[1].rotation.z = 0.25 + Math.max(0, Math.sin(a * 0.8 + 2)) * 0.3;
   u.head.rotation.x = Math.sin(a * 1.7) * 0.06;
+  if (u.elbows) {
+    u.elbows[0].rotation.x = -0.5 - Math.sin(a * 0.9) * 0.3;
+    u.elbows[1].rotation.x = -0.5 - Math.sin(a * 1.1 + 1) * 0.3;
+  }
+  setMouth(avatar, Math.abs(Math.sin(t * 11 + k)) * 0.8);
 }
 
 /** Danışıq hərəkətindən sonra qolları normala qaytar. */
@@ -255,4 +464,5 @@ export function stopTalk(avatar) {
   u.arms[0].rotation.z = -0.08;
   u.arms[1].rotation.z = 0.08;
   u.head.rotation.x = 0;
+  setMouth(avatar, 0);
 }

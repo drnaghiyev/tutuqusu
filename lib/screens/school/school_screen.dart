@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/phrases.dart';
+import '../../school/answer_voice.dart';
 import '../../school/arena_content.dart';
 import '../../school/lessons.dart';
 import '../../school/quiz.dart';
@@ -192,6 +193,11 @@ class _SchoolScreenState extends State<SchoolScreen> {
           for (final id in ids)
             if (_phraseById[id] != null) _phraseById[id]!,
         ]);
+        if (m['sid'] != null) await _bridge.call('sayDone', [m['sid']]);
+      case 'mateAnswer':
+        await Speech.instance.enqueue(
+          mateSays('${m['text']}', m['boy'] == true),
+        );
         if (m['sid'] != null) await _bridge.call('sayDone', [m['sid']]);
       case 'ask':
         await _ask(m);
