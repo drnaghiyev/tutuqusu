@@ -1,4 +1,9 @@
-## Tutuquşu 0.19.0 — sinif, dostlar və səs
+## Tutuquşu 0.19.1 — sözü dinlə, cavabı seç
+
+- Şəkil, söz, rəng, hərf və rəqəm tapşırıqlarında müəllim birbaşa axtarılan sözü deyir. 🔊 düyməsi ilə yenidən dinlə. Yazılı testdə də hər belə sualın öz düyməsi var.
+- Səssiz çıxan dərs və şagird səsləri yenidən hazırlanıb. Yeni səs yazıları yoxlanılır.
+- Planşetdə avtomatik qrafika ekrana və cihazın sürətinə uyğunlaşır. Sinifdə görünməyən hissələrə daha az resurs sərf olunur.
+
 
 - Partalı otaqda **Otur** düyməsi şagirdi yerinə keçirir. Şagird üzünü lövhəyə çevirir və çantasını çıxarır.
 - **Tam sinif** ümumi görünüşü qaytarır. İki barmaqla və ya +/− düymələri ilə yaxınlaşdır. Planşeti çevirəndə sinif ekrana uyğunlaşır.
