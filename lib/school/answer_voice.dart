@@ -46,9 +46,12 @@ Phrase _hund(int h, bool boy) => Phrase(
   voice: boy ? 'boy' : 'kid',
 );
 
+const _choices = ['Birinci variant', 'İkinci variant', 'Üçüncü variant', 'Dördüncü variant', 'Beşinci variant'];
+
 /// Yaradılacaq bütün cavab səsləri.
 List<Phrase> answerPhrases() => [
   for (final boy in [false, true]) ...[
+    for (final w in _choices) _word(w, boy),
     for (final w in answerWordsAz)
       if (_spoken(w).isNotEmpty) _word(w, boy),
     for (final w in answerWordsEn) _word(w, boy, en: true),
@@ -61,10 +64,14 @@ final _known = {
   for (final w in answerWordsAz) w,
   for (final w in answerWordsEn) w,
 };
+final _aliases = <String, String>{
+  for (final w in _known)
+    if (_spoken(w).isNotEmpty) _spoken(w).toLowerCase(): w,
+};
 final _repeat = RegExp(r'^(.+?)\1*$');
 
 /// Sinif yoldaşının cavabı üçün səslər (tapılmasa boş siyahı).
-List<Phrase> mateSays(String text, bool boy) {
+List<Phrase> mateSays(String text, bool boy, {int? option}) {
   final t = text.trim();
   final n = int.tryParse(t);
   if (n != null && n >= 0 && n < 1000) {
@@ -75,7 +82,7 @@ List<Phrase> mateSays(String text, bool boy) {
       if (r > 0) _num(r, boy),
     ];
   }
-  if (_known.contains(t)) {
+  if (_known.contains(t) && _spoken(t).isNotEmpty) {
     return [_word(t, boy, en: answerWordsEn.contains(t))];
   }
   // Təkrarlanan emoji (🍎🍎🍎): sayını deyir
@@ -87,6 +94,14 @@ List<Phrase> mateSays(String text, bool boy) {
   }
   // Səs faylı yoxdursa, planşetin öz səsi ilə deyilir
   final sp = _spoken(t);
+  final alias = _aliases[sp.toLowerCase()];
+  if (alias != null) {
+    return [_word(alias, boy, en: answerWordsEn.contains(alias))];
+  }
+  // Şəkil, rəng və ya ayrıca səs yazısı olmayan cavab üçün variantı səsləndir.
+  if (option != null && option >= 0 && option < _choices.length) {
+    return [_word(_choices[option], boy)];
+  }
   if (sp.isEmpty) return const [];
   return [
     Phrase('ka_tts_${_hash(t)}', sp, voice: boy ? 'boy' : 'kid'),
