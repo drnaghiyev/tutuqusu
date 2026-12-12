@@ -1,4 +1,9 @@
+import 'dart:convert';
+import 'dart:math' show Random;
+
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/phrases.dart';
 import '../../school/answer_voice.dart';
@@ -167,8 +172,51 @@ class _SchoolScreenState extends State<SchoolScreen> {
   static Phrase? _ph(Object? id, bool male) =>
       (male ? _phraseById['${id}_m'] : null) ?? _phraseById['$id'];
 
+  // Never expose a device credential or the child's local profile to JS peers.
+  Future<void> _friends(Map<String, dynamic> message) async {
+    final profile = Profiles.instance.current?.id;
+    if (profile == null) return;
+    final action = message['action'];
+    final key = 'school.friends.v1.$profile';
+    Map<String, dynamic> result = {'error': 'network'};
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      var token = prefs.getString(key);
+      if (token == null && action == 'register') {
+        final rng = Random.secure();
+        token = List.generate(32, (_) => rng.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+        if (!await prefs.setString(key, token)) throw StateError('storage');
+      }
+      if (token == null) {
+        result = {'error': 'register'};
+      } else if (action == 'sync' && prefs.getBool('$key.hidden') == true) {
+        result = {'error': 'hidden'};
+      } else {
+        if (action == 'offline' || action == 'resume') {
+          await prefs.setBool('$key.hidden', action == 'offline');
+        }
+        final response = await http.post(
+          Uri.https('tutuqusu.radaz.space', '/friends'),
+          headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'action': action == 'resume' ? 'sync' : action,
+            'target': message['target'] ?? '',
+            'pose': message['pose'],
+          }),
+        ).timeout(const Duration(seconds: 7));
+        result = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      }
+    } catch (_) {
+      // A disconnected network must never interrupt offline lessons.
+    }
+    if (!mounted || Profiles.instance.current?.id != profile) return;
+    await _bridge.call('friendsResult', [message['request'], result]);
+  }
+
   Future<void> _onMessage(Map<String, dynamic> m) async {
     switch (m['type']) {
+      case 'friends':
+        await _friends(m);
       case 'ready':
         _enter();
       case 'greet':
