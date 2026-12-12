@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' show Random;
 
@@ -44,11 +45,13 @@ class _SchoolScreenState extends State<SchoolScreen> {
     // Tətbiq arxa fondan qayıdanda da yeni versiyanı yoxla
     _life = AppLifecycleListener(
       // Tətbiq arxa fona keçəndə musiqi və oyun dayansın
-      onHide: () => _bridge.call('pause', [true]),
+      onHide: () {
+        _hidden = true;
+        _syncPause();
+      },
       onShow: () {
-        if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
-          _bridge.call('pause', [false]);
-        }
+        _hidden = false;
+        _syncPause();
       },
       onResume: () {
         if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
@@ -61,6 +64,11 @@ class _SchoolScreenState extends State<SchoolScreen> {
   @override
   void dispose() {
     _life.dispose();
+    _question++;
+    _stopMic();
+    _resume?.complete();
+    unawaited(Speech.instance.stop());
+    unawaited(Speech.instance.setSchoolPaused(false));
     Progress.instance.removeListener(_stars);
     super.dispose();
   }
@@ -133,7 +141,48 @@ class _SchoolScreenState extends State<SchoolScreen> {
     );
   }
 
+  int _layers = 0;
+  bool _hidden = false;
+  bool _micActive = false;
+  int _micRevision = 0;
+  int _question = 0;
+  Completer<void>? _resume;
+
+  void _stopMic() {
+    _micRevision++;
+    if (_micActive) {
+      _micActive = false;
+      unawaited(SpeechCheck.instance.stop().catchError((_) {}));
+    }
+  }
+
+  void _syncPause() {
+    final pause = _hidden || _layers > 0;
+    if (pause == (_resume != null)) return;
+    if (pause) {
+      _resume = Completer<void>();
+      _stopMic();
+    } else {
+      _resume?.complete();
+      _resume = null;
+    }
+    unawaited(_bridge.call('pause', [pause]));
+    unawaited(Speech.instance.setSchoolPaused(pause));
+  }
+
+  Future<void> _withPause(Future<void> Function() action) async {
+    _layers++;
+    _syncPause();
+    try {
+      await action();
+    } finally {
+      _layers--;
+      if (mounted) _syncPause();
+    }
+  }
+
   Future<void> _ask(Map<String, dynamic> m) async {
+    final request = ++_question;
     final ids = (m['ids'] as List?) ?? const [];
     final targets = [for (final t in (m['targets'] as List? ?? const [])) '$t'];
     final male = m['male'] == true;
@@ -142,24 +191,37 @@ class _SchoolScreenState extends State<SchoolScreen> {
         if (_ph(id, male) != null) _ph(id, male)!,
       tYou(male),
     ], force: true);
-    if (!mounted) return;
-    if (!await SpeechCheck.instance.init()) {
+    while (mounted && request == _question) {
+      await _resume?.future;
+      if (!mounted || request != _question) return;
+      final revision = _micRevision;
+      final available = await SpeechCheck.instance.init();
+      if (!mounted || request != _question) return;
+      if (revision != _micRevision || _resume != null) continue;
+      if (!available) {
+        await _bridge.call('lessonResult', [
+          {'ok': false, 'heard': '', 'available': false, 'id': m['id']},
+        ]);
+        return;
+      }
+      await _bridge.call('lessonListening', [true]);
+      if (!mounted || request != _question) return;
+      if (revision != _micRevision || _resume != null) continue;
+      _micActive = true;
+      final heard = await SpeechCheck.instance.listen();
+      if (!mounted || request != _question) return;
+      _micActive = false;
+      if (revision != _micRevision || _resume != null) continue;
       await _bridge.call('lessonResult', [
-        {'ok': false, 'heard': '', 'available': false, 'id': m['id']},
+        {
+          'ok': matchScore(heard, targets) >= 0.6,
+          'heard': heard.isEmpty ? '' : heard.first,
+          'available': true,
+          'id': m['id'],
+        },
       ]);
       return;
     }
-    await _bridge.call('lessonListening', [true]);
-    final heard = await SpeechCheck.instance.listen();
-    if (!mounted) return;
-    await _bridge.call('lessonResult', [
-      {
-        'ok': matchScore(heard, targets) >= 0.6,
-        'heard': heard.isEmpty ? '' : heard.first,
-        'available': true,
-        'id': m['id'],
-      },
-    ]);
   }
 
   // Evdə yatanda oyunda yeni gün başlayır
@@ -235,7 +297,7 @@ class _SchoolScreenState extends State<SchoolScreen> {
         await _push(SubjectScreen(subject: s, grade: _p.grade));
       case 'menu':
         _savePos(m['position']);
-        _menu();
+        await _menu();
       case 'score':
         Speech.instance.enqueue([m['sport'] == 'futbol' ? spGoal : spBasket]);
       case 'point':
@@ -252,13 +314,15 @@ class _SchoolScreenState extends State<SchoolScreen> {
         if (m['sid'] != null) await _bridge.call('sayDone', [m['sid']]);
       case 'mateAnswer':
         await Speech.instance.enqueue(
-          mateSays('${m['text']}', m['boy'] == true),
+          mateSays('${m['text']}', m['boy'] == true, option: m['option'] as int?),
           force: true,
         );
         if (m['sid'] != null) await _bridge.call('sayDone', [m['sid']]);
       case 'ask':
         await _ask(m);
       case 'classAnswer':
+        _question++;
+        _stopMic();
         if (m['correct'] == true) {
           await Progress.instance.addStar('sinif_dersi');
         }
@@ -283,12 +347,10 @@ class _SchoolScreenState extends State<SchoolScreen> {
     }
   }
 
-  Future<void> _push(Widget page) async {
-    await _bridge.call('pause', [true]);
+  Future<void> _push(Widget page) => _withPause(() async {
     if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
-    await _bridge.call('pause', [false]);
-  }
+  });
 
   Future<void> _pickClass() async {
     var g = _p.grade;
@@ -360,94 +422,64 @@ class _SchoolScreenState extends State<SchoolScreen> {
     _enter();
   }
 
-  void _menu() {
-    showModalBottomSheet<void>(
+  Future<void> _menu() => _withPause(() async {
+    final selected = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Text('🏫', style: TextStyle(fontSize: 30)),
-              title: Text(
-                'Sinfim: ${_p.classLabelText}',
-                style: const TextStyle(fontSize: 20),
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            for (final item in [
+              ('class', '🏫', 'Sinfim: ${_p.classLabelText}'),
+              ('avatar', '🧍', 'Personajı dəyiş'),
+              ('exit', '🚪', 'Başqa şagird / Çıxış'),
+              ('update', '🔄', 'Yenilənməni yoxla'),
+              ('parent', '🔒', 'Ayarlar · Valideyn bölməsi'),
+              ('back', '▶️', 'Davam et'),
+            ])
+              ListTile(
+                leading: Text(item.$2, style: const TextStyle(fontSize: 30)),
+                title: Text(item.$3, style: const TextStyle(fontSize: 20)),
+                onTap: () => Navigator.pop(ctx, item.$1),
               ),
-              onTap: () async {
-                Navigator.pop(ctx);
-                await _pickClass();
-              },
-            ),
-            ListTile(
-              leading: const Text('🧍', style: TextStyle(fontSize: 30)),
-              title: const Text(
-                'Personajı dəyiş',
-                style: TextStyle(fontSize: 20),
-              ),
-              onTap: () async {
-                Navigator.pop(ctx);
-                await _push(
-                  AvatarCreatorScreen(
-                    initial: _p.avatar,
-                    title: 'Personajı dəyiş',
-                    doneLabel: 'Yadda saxla',
-                    onDone: (a) {
-                      _p.avatar = a;
-                      Profiles.instance.update(_p);
-                      Navigator.of(context).pop();
-                    },
-                  ),
-                );
-                _enter();
-              },
-            ),
-            ListTile(
-              leading: const Text('🚪', style: TextStyle(fontSize: 30)),
-              title: const Text(
-                'Başqa şagird / Çıxış',
-                style: TextStyle(fontSize: 20),
-              ),
-              onTap: () {
-                Navigator.pop(ctx);
-                Profiles.instance.current = null;
-                Navigator.of(context).pushAndRemoveUntil(
-                  MaterialPageRoute(builder: (_) => const WelcomeScreen()),
-                  (_) => false,
-                );
-              },
-            ),
-            ListTile(
-              leading: const Text('🔄', style: TextStyle(fontSize: 30)),
-              title: const Text(
-                'Yenilənməni yoxla',
-                style: TextStyle(fontSize: 20),
-              ),
-              onTap: () {
-                Navigator.pop(ctx);
-                autoUpdate(context, manual: true);
-              },
-            ),
-            ListTile(
-              leading: const Text('🔒', style: TextStyle(fontSize: 30)),
-              title: const Text(
-                'Valideyn bölməsi',
-                style: TextStyle(fontSize: 20),
-              ),
-              onTap: () async {
-                Navigator.pop(ctx);
-                if (await parentGate(context)) {
-                  await _push(const ParentArea());
-                  _bridge.call('setQuality', [AppSettings.instance.graphics]);
-                  _bridge.call('setMusic', [AppSettings.instance.music]);
-                }
-              },
-            ),
-          ],
+          ]),
         ),
       ),
     );
-  }
+    if (!mounted) return;
+    switch (selected) {
+      case 'class':
+        await _pickClass();
+      case 'avatar':
+        await _push(AvatarCreatorScreen(
+          initial: _p.avatar,
+          title: 'Personajı dəyiş',
+          doneLabel: 'Yadda saxla',
+          onDone: (a) {
+            _p.avatar = a;
+            Profiles.instance.update(_p);
+            Navigator.of(context).pop();
+          },
+        ));
+        if (mounted) _enter();
+      case 'exit':
+        _hidden = true;
+        Profiles.instance.current = null;
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const WelcomeScreen()),
+          (_) => false,
+        );
+      case 'update':
+        await autoUpdate(context, manual: true);
+      case 'parent':
+        if (await parentGate(context) && mounted) {
+          await _push(const ParentArea());
+          if (!mounted) return;
+          await _bridge.call('setQuality', [AppSettings.instance.graphics]);
+          await _bridge.call('setMusic', [AppSettings.instance.music]);
+        }
+    }
+  });
 
   @override
   Widget build(BuildContext context) {
