@@ -1,5 +1,6 @@
 """assets/audio/<id>.mp3 səs fayllarını yaradır.
 
+Asılılıqlar: edge-tts və imageio-ffmpeg (və ya sistemdə ffmpeg)
 İstifadə: python tool/gen_audio.py build/phrases.json assets/audio
 
 - ELEVENLABS_API_KEY varsa (GitHub Secret), Azərbaycan dilindəki ifadələr
@@ -15,7 +16,9 @@
   saxlayır. Mətn dəyişəndə fayl yenidən yaradılır.
 - Diktorun yazdığı fayllara (manifestdə olmayan) toxunulmur.
 """
+import array
 import asyncio
+import subprocess
 import hashlib
 import json
 import os
@@ -65,6 +68,60 @@ ELEVEN_VOICE = os.environ.get("ELEVENLABS_VOICE_ID", "").strip()
 ELEVEN_KID_VOICE = os.environ.get("ELEVENLABS_KID_VOICE_ID", "").strip()
 ELEVEN_MODEL = os.environ.get("ELEVENLABS_MODEL", "eleven_v3")
 ELEVEN_BUDGET = int(os.environ.get("ELEVEN_BUDGET", "8000"))
+
+
+# MP3 size alone cannot distinguish speech from an encoded silent interval.
+# Decode new clips once and cache the test by exact file content.
+try:
+    from imageio_ffmpeg import get_ffmpeg_exe
+    DECODER = get_ffmpeg_exe()
+except ImportError:
+    DECODER = 'ffmpeg'
+
+
+def audible(data: bytes) -> bool:
+    result = subprocess.run(
+        [DECODER, '-nostdin', '-loglevel', 'error', '-i', 'pipe:0',
+         '-ac', '1', '-ar', '16000', '-f', 's16le', 'pipe:1'],
+        input=data, capture_output=True, timeout=15,
+    )
+    if result.returncode:
+        return False
+    pcm = array.array('h', result.stdout)
+    if sys.byteorder != 'little':
+        pcm.byteswap()
+    return len(pcm) >= 1600 and sum(abs(v) > 300 for v in pcm) >= 260
+
+
+def audit_cache(out, manifest, phrases):
+    def inspect(item):
+        name = item['id']
+        meta = manifest.get(name)
+        path = out / f'{name}.mp3'
+        if not meta or meta.get('engine') == 'file' or not path.is_file():
+            return None
+        data = path.read_bytes()
+        fingerprint = hashlib.sha256(data).hexdigest()
+        if meta.get('audible') == fingerprint:
+            return None
+        if audible(data):
+            meta['audible'] = fingerprint
+            return None
+        return name
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        silent = {name for name in pool.map(inspect, phrases) if name}
+    if len(silent) > max(5, len(phrases) // 10):
+        raise SystemExit('Keşdə həddən çox səssiz fayl var. Dekoderi yoxlayın.')
+    for name in silent:
+        manifest[name]['hash'] = 'silent'
+    print(f'Səssiz fayllar: {len(silent)}')
+    return silent
+
+
+def verified(item, engine, path):
+    return {'engine': engine, 'hash': digest(item),
+            'audible': hashlib.sha256(path.read_bytes()).hexdigest()}
 
 
 def digest(item) -> str:
@@ -134,7 +191,7 @@ class Eleven:
         except Exception as e:  # noqa: BLE001
             print(f"ElevenLabs: {e}", file=sys.stderr)
             return False
-        if len(data) < 500:
+        if len(data) < 500 or not audible(data):
             return False
         path.write_bytes(data)
         self.left -= len(text)
@@ -148,6 +205,7 @@ def too_small(item) -> int:
 
 class OpenAITTS:
     def __init__(self):
+        self.repair = set()
         self.on = bool(OPENAI_KEY)
         self.fails = 0
 
@@ -161,10 +219,14 @@ class OpenAITTS:
         style = EN_STYLE if lang != "az" else styles.get(v, ADULT_STYLE)
         if item["slow"]:
             style += SLOW_STYLE
+        text = item["text"].strip()
+        if item["id"] in self.repair or len(text) <= 3:
+            style += " Pronounce the supplied word or letter clearly and audibly, with no introductory words."
+            text = text.rstrip('.!?') + '.'
         body = json.dumps({
             "model": OPENAI_MODEL,
             "voice": voices.get(v, OPENAI_ADULT),
-            "input": item["text"],
+            "input": text,
             "instructions": style,
             "response_format": "mp3",
         }).encode()
@@ -178,13 +240,13 @@ class OpenAITTS:
                 )
                 with urllib.request.urlopen(req, timeout=90) as r:
                     data = r.read()
-                if len(data) < too_small(item):
-                    # Qısa söz yarımçıq çıxıb: nöqtə ilə yenidən soruş
-                    if attempt < 2:
-                        body = json.dumps({**json.loads(body), "input": item["text"] + "."}).encode()
-                        continue
-                    if len(data) < 500:
+                if len(data) < too_small(item) or not audible(data):
+                    word = item['text'].strip().rstrip('.!?')
+                    retry = [f'{word}!', f'“{word}”.', f'{word}. {word}.', f'{word}! {word}!']
+                    if attempt >= len(retry):
                         return False
+                    body = json.dumps({**json.loads(body), 'input': retry[attempt]}).encode()
+                    continue
                 path.write_bytes(data)
                 return True
             except urllib.error.HTTPError as e:
@@ -221,7 +283,7 @@ async def edge(item, path: pathlib.Path, sem) -> bool:
         for attempt in range(4):
             try:
                 await edge_tts.Communicate(item["text"], voice, rate=rate, pitch=pitch).save(str(path))
-                if path.stat().st_size > 0:
+                if path.stat().st_size > 0 and await asyncio.to_thread(audible, path.read_bytes()):
                     return True
             except Exception as e:  # şəbəkə xətası: yenidən cəhd
                 print(f"{item['id']}: {e}", file=sys.stderr)
@@ -252,6 +314,7 @@ async def main():
 
     # 0) OpenAI: təbii böyük və uşaq səsləri
     oa = OpenAITTS()
+    oa.repair = audit_cache(out, manifest, phrases)
     if oa.on:
         eleven.on = False
         todo = []
@@ -276,7 +339,7 @@ async def main():
         with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
             for item, ok in ex.map(job, todo):
                 if ok:
-                    manifest[item["id"]] = {"engine": "openai", "hash": digest(item)}
+                    manifest[item["id"]] = verified(item, 'openai', out / (item['id'] + '.mp3'))
                     stats["openai"] = stats.get("openai", 0) + 1
         print(f"OpenAI: {stats.get('openai', 0)} / {len(todo)} fayl")
 
@@ -299,7 +362,7 @@ async def main():
             if eleven.left < len(item["text"]):
                 continue
             if eleven.speak(item, path):
-                manifest[item["id"]] = {"engine": "eleven", "hash": digest(item)}
+                manifest[item["id"]] = verified(item, 'eleven', path)
                 stats["eleven"] += 1
         print(f"ElevenLabs: {stats['eleven']} fayl, qalan büdcə {eleven.left} simvol")
 
@@ -313,7 +376,7 @@ async def main():
             stats["kept"] += 1
             return
         if await edge(item, path, sem):
-            manifest[item["id"]] = {"engine": "edge", "hash": digest(item)}
+            manifest[item["id"]] = verified(item, 'edge', path)
             stats["edge"] += 1
         else:
             stats["failed"] += 1
@@ -322,6 +385,8 @@ async def main():
     await asyncio.gather(*(one(p) for p in phrases))
     man_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=0))
     print(f"{len(phrases)} ifadə: {stats}")
+    if any(manifest[k].get('hash') == 'silent' for k in oa.repair):
+        raise SystemExit('Səssiz faylların əvəzlənməsi tamamlanmadı.')
     if stats["failed"] > len(phrases) * 0.05:
         raise SystemExit("Səs xidməti cavab vermir, yığım dayandırıldı.")
 

@@ -40,6 +40,8 @@ Map<String, Object> _fromQuiz(QuizQuestion q) {
   return {
     'emoji': q.visual ?? '',
     'prompt': q.prompt,
+    'listenOnly': q.listenOnly,
+    if (q.listenOnly) 'cue': q.audio.first.text,
     'text': '',
     'audio': [for (final p in q.audio) p.id],
     'targets': targets,

@@ -19,7 +19,7 @@ function hairMesh(style, color) {
   const g = new THREE.Group();
   const m = mat(color, { roughness: 0.9 });
   const cap = new THREE.Mesh(
-    new THREE.SphereGeometry(0.315, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.52),
+    new THREE.SphereGeometry(0.315, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.52),
     m,
   );
   cap.rotation.x = -0.25;
@@ -27,7 +27,7 @@ function hairMesh(style, color) {
   if (style !== 'curly') g.add(cap);
 
   if (style === 'long') {
-    const back = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.35, 8, 16), m);
+    const back = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.35, 4, 12), m);
     back.scale.set(1.1, 1, 0.55);
     back.position.set(0, -0.25, -0.15);
     g.add(back);
@@ -122,26 +122,35 @@ function accessoryMesh(kind, cfg) {
 }
 
 // ---------- Birləşdirmə: bir qrupun hərəkətsiz hissələri bir meşə ----------
+// Bake opaque colours into local geometry, keeping each joint independent.
+const solidParts = new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.75});
 function mergeInto(group) {
   const buckets = new Map();
   for (const o of [...group.children]) {
     if (!o.isMesh || o.userData.live) continue;
-    const k = o.material.uuid;
+    const m = o.material;
+    const k = m.isMeshStandardMaterial && !m.map && !m.transparent && !m.vertexColors &&
+      m.side === THREE.FrontSide && !m.metalness && !m.emissive.getHex() ? solidParts : m;
     if (!buckets.has(k)) buckets.set(k, []);
     buckets.get(k).push(o);
   }
-  for (const list of buckets.values()) {
+  for (const [material,list] of buckets) {
     if (list.length < 2) continue;
     const geos = list.map((o) => {
       o.updateMatrix();
       const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
       for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(n)) g.deleteAttribute(n);
+      if (material === solidParts) {
+        const colors = new Float32Array(3 * g.attributes.position.count);
+        for (let i=0; i<colors.length; i+=3) o.material.color.toArray(colors,i);
+        g.setAttribute('color', new THREE.BufferAttribute(colors,3));
+      }
       g.applyMatrix4(o.matrix);
       return g;
     });
     const geo = mergeGeometries(geos, false);
     if (!geo) continue;
-    const m = new THREE.Mesh(geo, list[0].material);
+    const m = new THREE.Mesh(geo, material);
     for (const o of list) {
       group.remove(o);
       o.geometry.dispose();
@@ -157,7 +166,7 @@ const add = (g, geo, m, x = 0, y = 0, z = 0) => {
   g.add(o);
   return o;
 };
-const cap = (r, l) => new THREE.CapsuleGeometry(r, l, 4, 10);
+const cap = (r, l) => new THREE.CapsuleGeometry(r, l, 3, 8);
 
 /** Beş barmaqlı əl (bir meşə). Ovuc aşağı baxır, barmaqlar -y istiqamətində. */
 function handGeo() {
@@ -166,11 +175,11 @@ function handGeo() {
   palm.translate(0, -0.04, 0);
   parts.push(palm);
   for (let i = 0; i < 4; i++) {
-    const f = new THREE.CapsuleGeometry(0.011, 0.045 + (i === 1 || i === 2 ? 0.01 : 0), 3, 6);
+    const f = new THREE.CapsuleGeometry(0.011, 0.045 + (i === 1 || i === 2 ? 0.01 : 0), 2, 5);
     f.translate(-0.03 + i * 0.02, -0.11, 0);
     parts.push(f);
   }
-  const th = new THREE.CapsuleGeometry(0.012, 0.035, 3, 6);
+  const th = new THREE.CapsuleGeometry(0.012, 0.035, 2, 5);
   th.rotateZ(0.7);
   th.rotateY(-0.5);
   th.translate(0.052, -0.05, 0.018);
@@ -327,7 +336,7 @@ export function buildAvatar(input) {
   const headIn = new THREE.Group();
   headIn.scale.setScalar(0.92);
   head.add(headIn);
-  const skull = add(headIn, new THREE.SphereGeometry(0.3, 28, 20), skin);
+  const skull = add(headIn, new THREE.SphereGeometry(0.3, 20, 14), skin);
   skull.scale.set(0.96, 1, 0.98);
   for (const s of [-1, 1]) add(headIn, new THREE.SphereGeometry(0.06, 10, 8), skin, s * 0.29, 0, 0).scale.set(0.5, 1, 0.8);
   add(headIn, new THREE.SphereGeometry(0.032, 10, 8), skin, 0, -0.01, 0.295);

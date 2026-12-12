@@ -51,13 +51,19 @@ const canvas = $('c');
 // 'auto' | 'low' | 'high'. Flutter ?q=low ilə və ya setQuality ilə dəyişir.
 const params = new URLSearchParams(location.search);
 let qualityPref = params.get('q') || 'auto';
-const weakDevice =
-  (navigator.hardwareConcurrency || 8) <= 4 ||
-  (navigator.deviceMemory || 8) <= 3 ||
+// Limit the physical render buffer on high-DPI tablets. DOM text stays native.
+const touchTablet = (navigator.maxTouchPoints || 0) > 0 || /Android|iPad/i.test(navigator.userAgent || '');
+const weakDevice = (navigator.hardwareConcurrency || 8) <= 4 ||
+  (navigator.deviceMemory || 8) <= 3 || touchTablet ||
   Math.min(screen.width, screen.height) * (window.devicePixelRatio || 1) < 700;
 let low = qualityPref === 'low' || (qualityPref === 'auto' && weakDevice);
-
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: low ? 'low-power' : 'high-performance' });
+let renderScale = 1;
+function screenRatio() {
+  const area = Math.max(1,window.innerWidth*window.innerHeight);
+  const limit = low ? 720000 : qualityPref === 'auto' ? 1480000 : 2500000;
+  return Math.min(window.devicePixelRatio || 1,low ? 0.92 : 1.25,Math.sqrt(limit/area))*renderScale;
+}
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
@@ -66,7 +72,7 @@ const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 250);
 let roomLight = null;
 
 function applyQuality() {
-  renderer.setPixelRatio(low ? Math.min(window.devicePixelRatio || 1, 0.85) : Math.min(window.devicePixelRatio || 1, 1.25));
+  renderScale = 1;
   renderer.shadowMap.enabled = !low;
   if (sun) sun.castShadow = !low;
   camera.far = low ? 90 : 250;
@@ -84,29 +90,37 @@ function applyQuality() {
 }
 
 function setQuality(q) {
+  if ((q || 'auto') === qualityPref) return;
   qualityPref = q || 'auto';
   low = qualityPref === 'low' || (qualityPref === 'auto' && weakDevice);
   fps.frames = 0;
   fps.time = 0;
-  fps.checked = false;
+  fps.smooth = 0;
   applyQuality();
 }
 
-// Avto rejimdə FPS aşağıdırsa sadə rejimə keç
-const fps = { frames: 0, time: 0, checked: false };
+// Use real frame intervals, not the movement time step. Use hysteresis to
+// avoid repeatedly reallocating the render buffer on slow GPUs.
+const fps = { frames:0, time:0, smooth:0 };
 function watchFps(dt) {
-  if (qualityPref !== 'auto' || low || mode !== 'school' || fading) return;
+  if (qualityPref !== 'auto' || mode !== 'school' || fading || dt > 0.8) return;
   fps.frames++;
   fps.time += dt;
-  if (fps.time >= 3) {
-    const f = fps.frames / fps.time;
-    fps.frames = 0;
-    fps.time = 0;
-    // Oyun yavaşdırsa sadə rejimə keç (hər 3 saniyədən bir yoxlanır)
-    if (f < 30) {
-      low = true;
-      applyQuality();
-    }
+  if (fps.time < 2.5) return;
+  const rate = fps.frames / fps.time;
+  fps.frames = fps.time = 0;
+  if (!low && rate < 31) {
+    low = true;
+    applyQuality();
+    return;
+  }
+  if (!low) return;
+  fps.smooth = rate >= 28 ? fps.smooth + 1 : 0;
+  const next = rate < 22 ? Math.max(0.68,renderScale-0.16) : fps.smooth >= 5 ? Math.min(1,renderScale+0.08) : renderScale;
+  if (Math.abs(next-renderScale)>0.01) {
+    renderScale = next;
+    fps.smooth = 0;
+    renderer.setPixelRatio(screenRatio());
   }
 }
 let scene = new THREE.Scene();
@@ -115,6 +129,7 @@ let hemi = null;
 
 function resize() {
   if (camera.view?.enabled) { roomScale = 1; fitKey = ''; }
+  renderer.setPixelRatio(screenRatio());
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
@@ -265,6 +280,7 @@ function enterSchool(data) {
     data.courts || [],
   );
   scene.add(school.group);
+  indexScenery();
   unlockAll = !!data.unlockAll;
   starCount = data.stars || 0;
   // Hər mərtəbənin pilləkən zonası ayrıca "otaq"dır
@@ -275,6 +291,7 @@ function enterSchool(data) {
   roomLight = new THREE.PointLight('#FFF3D6', 9, 11, 1.6);
   roomLight.position.set(0, LAYOUT.wallH - 0.4, 0);
   scene.add(roomLight);
+  voiceOn = data.soundOn !== false;
   if (data.quality) {
     qualityPref = data.quality;
     low = qualityPref === 'low' || (qualityPref === 'auto' && weakDevice);
@@ -497,7 +514,43 @@ document.head.appendChild(schoolStyle);
 $('hud').insertBefore($('clock'), $('stars'));
 let roomScale = 1, classFrame = null, fitKey = '', deskKey = '', overview = false;
 const clipClass = [new THREE.Plane(), new THREE.Plane(), new THREE.Plane(), new THREE.Plane()];
+// Fixed scenery never changes its local transform. Keep doors, pickable
+// items, pupils and movable desk equipment live.
+let staticSchool = [], maskedRoom = null;
+const outsideFrame = [];
+function indexScenery() {
+  staticSchool = [];
+  const floors = new Set(school.floors.map(f=>f.group));
+  for (const g of [school.group,...floors]) {
+    const floor = g === school.group ? null : g;
+    for (const o of g.children) {
+      if (!o.isMesh || o.isSkinnedMesh || o.userData.pick || o.userData.live || o.userData.locker || o === school.flag) continue;
+      o.updateMatrix();
+      o.matrixAutoUpdate = false;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      const b = o.geometry.boundingBox.clone().applyMatrix4(o.matrix);
+      staticSchool.push({o,floor,b});
+    }
+  }
+}
+function maskScenery(room) {
+  if (maskedRoom === room) return;
+  for (const o of outsideFrame) o.visible = true;
+  outsideFrame.length = 0;
+  maskedRoom = room;
+  cullTick = 9;
+  if (!room) return;
+  const limits = room.bounds, group = school.floors[room.floor || 0].group;
+  for (const {o,floor,b} of staticSchool) {
+    if (!o.visible || (floor && floor !== group)) continue;
+    if (!floor || b.min.x > limits.maxX || b.max.x < limits.minX || b.min.z > limits.maxZ || b.max.z < limits.minZ || b.min.y > LAYOUT.wallH-0.1) {
+      outsideFrame.push(o);
+      o.visible = false;
+    }
+  }
+}
 function resetClassView() {
+  maskScenery(null);
   if (classFrame) {
     renderer.clippingPlanes = [];
     camera.fov = 55;
@@ -528,6 +581,7 @@ function fitClassroom(r, fy) {
   const question = $('lesson').style.display === 'block';
   const key = [w,h,roomScale,question,!!lesson].join('/');
   if (r === classFrame && fitKey === key) return;
+  maskScenery(r);
   classFrame = r;
   fitKey = key;
   const dir = r.side, start = r.door.x;
@@ -560,6 +614,11 @@ function placeCamera(dt, snap = false) {
   deskControls(room,!!showClass);
   if (!showClass && classFrame) { resetClassView(); snap = true; }
   const p = avatar.position;
+  if (showClass) {
+    fitClassroom(room,curFloor*school.FH);
+    if (roomLight && !low && room.light) { roomLight.position.copy(room.light); roomLight.intensity = 9; }
+    return;
+  }
   const home = curFloor === 0 && inHouse(p.x, p.z);
   const inside = p.z < LAYOUT.front || home;
   // Bina içində kamera bir az yaxın və yuxarıdan
@@ -599,12 +658,9 @@ function placeCamera(dt, snap = false) {
     want.x = Math.max(b.minX + 0.25, Math.min(b.maxX - 0.25, want.x));
     want.z = Math.max(b.minZ + 0.25, Math.min(b.maxZ - 0.25, want.z));
   } else if (inside || want.z < LAYOUT.front + 0.3) want.y = Math.min(want.y, fy + LAYOUT.wallH - 0.25);
-  if (showClass) fitClassroom(room,fy);
-  else {
-    if (snap) camera.position.copy(want);
-    else camera.position.lerp(want, Math.min(1, dt * 12));
-    camera.lookAt(camTarget);
-  }
+  if (snap) camera.position.copy(want);
+  else camera.position.lerp(want, Math.min(1, dt * 12));
+  camera.lookAt(camTarget);
   // Kölgə işığı personajı izləyir
   sun.position.set(p.x + 8, fy + 16, p.z + 10);
   sun.target.position.set(p.x, fy, p.z);
@@ -752,6 +808,7 @@ function updateSchool(dt, t) {
   // Müəllimlər
   for (const r of school.floors[curFloor].rooms) {
     const sp = r === homeRoom ? moveTeacher(r, dt) : 0;
+    if (!r.teacher.visible || (classFrame && r !== classFrame)) continue;
     animateAvatar(r.teacher, dt, sp, t + r.zc);
     if (sp) {
       // yeriyir
@@ -772,7 +829,12 @@ function updateSchool(dt, t) {
     }
   }
 
-  // Maskot
+  if (!classFrame) updateOutside(dt,t);
+  updateClass(dt, t);
+  placeCamera(dt);
+}
+
+function updateOutside(dt,t) {
   const parrot = school.parrot;
   parrot.position.y = 1 + Math.abs(Math.sin(t * 2)) * 0.08;
   const pdx = avatar.position.x - parrot.position.x;
@@ -796,9 +858,6 @@ function updateSchool(dt, t) {
   pos.needsUpdate = true;
 
   updateNpcs(dt, t);
-  updateClass(dt, t);
-
-  placeCamera(dt);
 }
 
 // ================= Danışan şagirdlər =================
@@ -1204,7 +1263,7 @@ function setupClass(data) {
   if (!homeRoom) return;
   canteenSeats = school.floors[0].seats.filter(inRoom(canteen));
   prepareRoom(homeRoom);
-  const n = Math.min(low ? 5 : 7, homeRoom.seatList.length - 1);
+  const n = Math.min(qualityPref === 'low' ? 5 : 7, homeRoom.seatList.length - 1);
   for (let k = 0; k < n; k++) {
     const look = mateLooks[k % mateLooks.length];
     const a = buildAvatar(look);
@@ -1240,7 +1299,7 @@ function prepareRoom(r) {
 /** Dərs hansı otaqda keçir: fənnin öz kabineti (partası varsa), yoxsa öz sinfi. */
 function lessonRoomFor(l) {
   if (!l || l.pe || !ownRoom) return ownRoom;
-  const need = Math.min(low ? 5 : 7, 7) + 1;
+  const need = mates.length + 1;
   for (const r of school.rooms) {
     if (r.def.id !== l.id || floorLocked(r.floor || 0)) continue;
     const n = school.floors[r.floor || 0].seats.filter(inRoom(r)).length;
@@ -2284,6 +2343,27 @@ async function runLesson(tok) {
 }
 
 /** Kağız test: cavabın yanına işarə qoyulur, müəllim qırmızı qələmlə yoxlayır. */
+let voiceOn = true;
+const taskText = q => !voiceOn && q.listenOnly ? q.cue : q.prompt;
+function attachReplay(el, q, play) {
+  if (!q.listenOnly || !q.audio?.length) return;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = '🔊';
+  b.setAttribute('aria-label','Yenidən dinlə');
+  b.title = 'Yenidən dinlə';
+  b.style.cssText = 'font-size:20px;min-height:42px;min-width:44px;border:0;border-radius:15px;background:#dcf9f3;margin:0 5px;cursor:pointer';
+  b.addEventListener('click', e => {
+    e.stopPropagation();
+    if (paused || b.disabled) return;
+    if (!voiceOn) { bubble(q.cue); return; }
+    b.disabled = true;
+    play();
+    gameDelay(() => { b.disabled = false; }, 950);
+  });
+  el.appendChild(b);
+}
+
 function paperTest(qs, tok) {
   return new Promise((resolve) => {
     const box = $('paperQs');
@@ -2296,7 +2376,10 @@ function paperTest(qs, tok) {
       d.className = 'pq';
       const h = document.createElement('div');
       h.className = 'pqt';
-      h.innerHTML = `<b>${i + 1}.</b> ${q.prompt}${q.emoji && q.emoji.length <= 24 ? ' <span class="pe">' + q.emoji + '</span>' : ''}<span class="grade"></span>`;
+      h.innerHTML = `<b>${i + 1}.</b> ${taskText(q)}${q.emoji && q.emoji.length <= 24 ? ' <span class="pe">' + q.emoji + '</span>' : ''}<span class="grade"></span>`;
+      attachReplay(h, q, () => {
+        if (lesson?.tok === tok) send({ type:'say', ids:q.audio, male:!!curLesson()?.male, lesson:true });
+      });
       d.appendChild(h);
       const opts = [];
       q.options.forEach((o, k) => {
@@ -2371,7 +2454,7 @@ function playerTurn(q, tok) {
   return new Promise((resolve) => {
     let tries = 0;
     const box = $('lessonO');
-    $('lessonQ').textContent = '👩‍🏫 ' + q.prompt;
+    $('lessonQ').textContent = '👩‍🏫 ' + taskText(q);
     $('lessonV').textContent = q.emoji && q.emoji.length <= 40 ? q.emoji : '';
     const canSay = q.targets && q.targets.length;
     $('lessonS').textContent = '👂 Müəllimi dinlə...';
@@ -2394,18 +2477,20 @@ function playerTurn(q, tok) {
         } else {
           b.classList.add('bad');
           b.disabled = true;
-          send({ type: 'say', ids: [tId('t_wrong')], lesson: true });
+          if (q.listenOnly && canSay) ask(q.audio);
+          else send({ type: 'say', ids: q.listenOnly ? q.audio : [tId('t_wrong')], male: !!l?.male, lesson: true });
         }
       });
       box.appendChild(b);
     });
     $('lesson').style.display = 'block';
     const l = curLesson();
+    let take = 0;
     const ask = (ids) => {
-      const id = `${tok}-${lesson.i}-${tries}`;
+      const id = `${tok}-${lesson.i}-${tries}-${++take}`;
       lesson.askId = id;
       homeRoom.talkUntil = nowS() + 3;
-      send({ type: 'ask', id, ids, targets: q.targets, male: !!(l && l.male) });
+      send({ type: 'ask', id, ids, targets: q.targets, male: !!(l && l.male), listenOnly: !!q.listenOnly });
     };
     lesson.waiting = {
       listening: () => ($('lessonS').textContent = '🎤 Danış, səni dinləyirəm...'),
@@ -2420,11 +2505,18 @@ function playerTurn(q, tok) {
         } else {
           tries++;
           $('lessonS').textContent = r.heard ? `Eşitdim: "${r.heard}". Bir də de!` : 'Eşitmədim. Bir də de!';
-          if (tries < 2) ask([tId('t_try')]);
+          if (tries < 2) ask(q.listenOnly ? q.audio : [tId('t_try')]);
           else $('lessonS').textContent = (r.heard ? `Eşitdim: "${r.heard}". ` : '') + 'Düzgün cavabı seç 👇';
         }
       },
     };
+    attachReplay($('lessonQ'), q, () => {
+      if (lesson?.tok !== tok || !lesson.waiting) return;
+      if (canSay) {
+        $('lessonS').textContent = '👂 Müəllimi dinlə...';
+        ask(q.audio);
+      } else send({ type:'say', ids:q.audio, male:!!l?.male, lesson:true });
+    });
     if (canSay) ask(q.audio);
     else {
       send({ type: 'say', ids: q.audio, male: !!l?.male, lesson: true });
@@ -3430,10 +3522,10 @@ function cullFar() {
   const p = avatar.position;
   const lim = low ? 14 : 22;
   for (const r of school.floors[curFloor].rooms) {
-    r.teacher.visible = Math.hypot(r.teacher.position.x - p.x, r.teacher.position.z - p.z) < lim;
+    r.teacher.visible = (!classFrame || r === classFrame) && Math.hypot(r.teacher.position.x - p.x, r.teacher.position.z - p.z) < lim;
   }
-  for (const n of school.npcs) n.visible = curFloor === 0 && Math.hypot(n.position.x - p.x, n.position.z - p.z) < (low ? 30 : 60);
-  for (const n of school.walkers || []) n.visible = n.userData.floor === curFloor && Math.hypot(n.position.x - p.x, n.position.z - p.z) < lim;
+  for (const n of school.npcs) n.visible = !classFrame && curFloor === 0 && Math.hypot(n.position.x - p.x, n.position.z - p.z) < (low ? 30 : 60);
+  for (const n of school.walkers || []) n.visible = !classFrame && n.userData.floor === curFloor && Math.hypot(n.position.x - p.x, n.position.z - p.z) < lim;
 }
 
 // ---------- Avtomatik yol: hər hansı otağa və ya həyətə ----------
@@ -3995,10 +4087,12 @@ const friends = (() => {
 
 function loop(now) {
   requestAnimationFrame(loop);
-  const dt = Math.min(0.05, (now - last) / 1000);
+  if (paused || document.hidden) { last = now; return; }
+  const elapsed = Math.max(0,(now-last)/1000);
+  if (low && elapsed < 0.030) return;
   last = now;
-  if (paused) return;
-  watchFps(dt);
+  const dt = Math.min(0.065,elapsed);
+  watchFps(elapsed);
   tickDelays();
   step(dt, schoolTime() / 1000);
   renderer.render(scene, camera);
@@ -4024,6 +4118,7 @@ window.game = {
   enterSchool,
   setStars,
   setMusic: (v) => music.setEnabled(v),
+  setVoice: (v) => { voiceOn = v; },
   sayDone,
   setDay: (d) => {
     nextDay = d;

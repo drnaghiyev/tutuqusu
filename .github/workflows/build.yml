@@ -69,7 +69,7 @@ jobs:
           OPENAI_BOY_VOICE: ${{ vars.OPENAI_BOY_VOICE }}
           OPENAI_MALE_VOICE: ${{ vars.OPENAI_MALE_VOICE }}
         run: |
-          pip install edge-tts
+          pip install edge-tts imageio-ffmpeg==0.6.0
           mkdir -p build
           dart run tool/phrases.dart > build/phrases.json
           python tool/gen_audio.py build/phrases.json assets/audio

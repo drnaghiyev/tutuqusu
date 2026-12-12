@@ -64,8 +64,9 @@ QuizQuestion _findNumber(int max) {
   final n = 1 + _r.nextInt(max);
   final (opts, c) = _numOptions(n, count: 4, min: 0, spread: max > 20 ? 15 : 4);
   return QuizQuestion(
-    prompt: 'Rəqəmi tap: ${numberWord(n)}',
-    audio: [qFindNumber, numPhrase(n)],
+    prompt: 'Ədədi seç',
+    listenOnly: true,
+    audio: [numPhrase(n)],
     options: _numOpts(opts),
     correct: c,
   );
@@ -234,8 +235,9 @@ QuizQuestion _findLetter(int n, {int upto = 32}) {
   }
   final l = opts.toList()..shuffle(_r);
   return QuizQuestion(
-    prompt: 'Bu hərfi tap: ${target.$1}',
-    audio: [qFindLetter, letterPhrase(target.$1)],
+    prompt: 'Hərfi seç',
+    listenOnly: true,
+    audio: [letterPhrase(target.$1)],
     options: [for (final x in l) QuizOption(text: x, phrase: letterPhrase(x))],
     correct: l.indexOf(target.$1),
   );
@@ -272,8 +274,9 @@ QuizQuestion _findWord(int n, {int minLen = 0}) {
   }
   final l = opts.toList()..shuffle(_r);
   return QuizQuestion(
-    prompt: 'Sözü tap:',
-    audio: [qFindWord, Phrases.word(t)],
+    prompt: 'Sözü seç',
+    listenOnly: true,
+    audio: [Phrases.word(t)],
     visual: t.emoji,
     visualSize: 80,
     options: [
@@ -349,8 +352,9 @@ QuizQuestion _enFind(List<EnWord> pool, int n) {
   }
   final l = opts.toList()..shuffle(_r);
   return QuizQuestion(
-    prompt: '🔊 ${t.en == 'Orange fruit' ? 'Orange' : t.en}',
-    audio: [qEnFind, t.phrase],
+    prompt: t.color != null ? 'Rəngi seç' : 'Şəkli seç',
+    listenOnly: true,
+    audio: [t.phrase],
     options: [
       for (final w in l)
         w.color != null
@@ -388,8 +392,9 @@ QuizQuestion _enNumber(int max) {
   final n = 1 + _r.nextInt(max);
   final (opts, c) = _numOptions(n, min: 1, spread: 2);
   return QuizQuestion(
-    prompt: '🔊 ${enNumbers[n - 1]}',
-    audio: [qEnNumber, enNumPhrase(n)],
+    prompt: 'Ədədi seç',
+    listenOnly: true,
+    audio: [enNumPhrase(n)],
     options: [
       for (final x in opts)
         QuizOption(text: '$x', phrase: x <= 10 ? enNumPhrase(x) : null),
@@ -577,8 +582,9 @@ QuizQuestion _azColor(int n) {
   }
   final l = opts.toList()..shuffle(_r);
   return QuizQuestion(
-    prompt: 'Rəngi tap: ${t.az}',
-    audio: [qColor, azColorPhrase(t)],
+    prompt: 'Rəngi seç',
+    listenOnly: true,
+    audio: [azColorPhrase(t)],
     options: [
       for (final w in l)
         QuizOption(color: Color(w.color!), phrase: azColorPhrase(w)),
