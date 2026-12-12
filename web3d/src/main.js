@@ -500,7 +500,10 @@ function updateSchool(dt, t) {
   const mv = sleeping ? { x: 0, z: 0, mag: 0 } : moveVector();
   if (mv.mag > 0 && lying) getUp();
   if (mv.mag > 0 && sitting) standUp();
-  if (arrive && joyActive) arrive = null;
+  if (arrive && joyActive) {
+    if (bellState.active && currentRoom === homeRoom && !curLesson()?.pe) pendingClassroom = homeRoom;
+    arrive = null;
+  }
   if (arrive && !path.length) {
     const f = arrive;
     arrive = null;
@@ -582,7 +585,8 @@ function updateSchool(dt, t) {
       room.waveUntil = t + 2;
     }
   }
-  if (pendingClassroom && !fading && !lesson && !joyActive && !path.length && !arrive && !held) {
+  if (pendingClassroom && !fading && !lesson && !joyActive && !path.length && !arrive) {
+    if (held) drop(false);
     const classroom = pendingClassroom;
     pendingClassroom = null;
     approachClassroomSeat(classroom);
@@ -1089,7 +1093,8 @@ function lessonRoomFor(l) {
 function assignSeats() {
   prepareRoom(homeRoom);
   const sl = homeRoom.seatList;
-  playerSeat = sl[0] || null;
+  // Dəhlizə ən yaxın sıranın keçid tərəfi lövhəyə gedib-gəlmək üçün boş qalır.
+  playerSeat = sl.find((s) => s.x === sl[0].x && Math.abs(s.z - homeRoom.zc) < 2) || sl[0] || null;
   mates.forEach((a, k) => (a.userData.seat = sl[sl.length - 1 - k] || sl[sl.length - 1]));
 }
 /** Sinif yoldaşını başqa mərtəbəyə keçir (bina içində pilləkənlə getmiş sayılır). */
@@ -1297,12 +1302,16 @@ function approachClassroomSeat(room) {
   if (!seat) return;
 
   // Partaların arasındakı keçidlə stulun arxasına get.
-  const approachX = seat.x - room.side * 0.35;
+  const approachX = seat.x - room.side * 0.46;
   const approach = V(approachX, seat.z);
   path = [V(p.x, room.zc), V(approachX, room.zc), approach];
   stuckT = 0;
   arrive = () => {
-    if (currentRoom !== room || curFloor !== room.floor || Math.hypot(p.x - approach.x, p.z - approach.z) > 0.38) return;
+    if (currentRoom !== room || curFloor !== room.floor || sitting) return;
+    if (Math.hypot(p.x - approach.x, p.z - approach.z) > 0.38) {
+      if (scheduled) pendingClassroom = room;
+      return;
+    }
     sitting = { seat, back: p.clone(), classroom: room, bagDelay: 0.28 };
     p.set(seat.x, curFloor * school.FH, seat.z);
     avatar.rotation.y = room.side * Math.PI / 2;
@@ -1778,7 +1787,8 @@ async function playerBoardTurn(tok) {
   boardWrite(pr.text, []);
   await teacherSay([tId('t_board')], 2.2);
   if (!alive()) return;
-  // Partadan qalx, lövhəyə get
+  // Lövhəyə partanın yanındakı sərbəst keçiddən get, çantanı stulun yanında saxla.
+  const previousSeat = sitting;
   standAnswer = false;
   if (sitting) {
     sitting = null;
@@ -1789,6 +1799,7 @@ async function playerBoardTurn(tok) {
   }
   atBoard = true;
   teacherLook(avatar.position);
+  if (previousSeat) avatar.position.copy(previousSeat.back);
   path = boardPath(avatar.position);
   teacherGo(teacherBoardSpot());
   await until(() => !path.length || !alive());
@@ -1807,12 +1818,14 @@ async function playerBoardTurn(tok) {
   await sendToSeat(playerSeat);
   if (!alive()) return;
   teacherGo(null);
-  path = [V(avatar.position.x, homeRoom.zc + 0.9), V(playerSeat.x, homeRoom.zc + 0.9), V(playerSeat.x, playerSeat.z)];
+  const back = previousSeat?.back || V(playerSeat.x - homeRoom.side * 0.46, playerSeat.z).setY(curFloor * school.FH);
+  path = [V(avatar.position.x, homeRoom.zc), V(back.x, homeRoom.zc), back.clone()];
   await until(() => !path.length || !alive());
   atBoard = false;
   teacherLook(null);
   if (!alive()) return;
-  sitting = { seat: playerSeat, back: avatar.position.clone() };
+  path = [];
+  sitting = { seat: playerSeat, back, classroom: homeRoom, bagDelay: 0 };
   avatar.position.set(playerSeat.x, curFloor * school.FH, playerSeat.z);
   avatar.rotation.y = (homeRoom.side * Math.PI) / 2;
   boardWrite(curLesson() ? curLesson().emoji + ' ' + curLesson().title : '', []);
@@ -2196,7 +2209,7 @@ function playerTurn(q, tok) {
         } else {
           b.classList.add('bad');
           b.disabled = true;
-          send({ type: 'say', ids: [tId('t_wrong')] });
+          send({ type: 'say', ids: [tId('t_wrong')], lesson: true });
         }
       });
       box.appendChild(b);
@@ -2229,7 +2242,7 @@ function playerTurn(q, tok) {
     };
     if (canSay) ask(q.audio);
     else {
-      send({ type: 'say', ids: q.audio });
+      send({ type: 'say', ids: q.audio, male: !!l?.male, lesson: true });
       homeRoom.talkUntil = nowS() + 3;
       $('lessonS').textContent = 'Düzgün cavabı seç 👇';
     }
@@ -3246,7 +3259,10 @@ function routeTo(target, targetRoom) {
   // Evdən və ya küçədən: qapıdan çıx, zebradan keç, darvazadan gir
   if (curFloor === 0 && inHouse(p.x, p.z)) pts.push(V(0, 72), V(0, 68.6));
   if (curFloor === 0 && (p.z > 60.3 || pts.length)) pts.push(V(0, 61.5), V(0, 58.5));
-  if (here && here !== targetRoom) pts.push(here.door.clone().setX(here.door.x * 0.6), here.corridor.clone());
+  if (here?.door && here.corridor && here !== targetRoom) {
+    if (sitting?.classroom) pts.push(V(sitting.back.x, here.zc));
+    pts.push(here.door.clone().setX(here.door.x * 0.6), here.corridor.clone());
+  }
   if (outside && targetRoom) pts.push(new THREE.Vector3(0, 0, Math.min(58, Math.max(p.z, LAYOUT.front + 2))), new THREE.Vector3(0, 0, LAYOUT.front - 1.2));
   if (!outside && !targetRoom && !here) pts.push(new THREE.Vector3(0, 0, p.z));
   if (targetRoom && here !== targetRoom) pts.push(targetRoom.corridor.clone(), targetRoom.door.clone().setX(targetRoom.door.x * 1.25));
@@ -3542,7 +3558,9 @@ $('zoomOut').addEventListener('click', (e) => {
 });
 
 function savePos() {
-  return avatar ? { x: avatar.position.x, z: avatar.position.z, ry: avatar.rotation.y, f: curFloor } : null;
+  if (!avatar) return null;
+  const p = sitting?.classroom ? sitting.back : avatar.position;
+  return { x: p.x, z: p.z, ry: avatar.rotation.y, f: curFloor };
 }
 
 // ================= Əsas dövr =================
