@@ -258,6 +258,7 @@ function enterSchool(data) {
   currentRoom = null;
   path = [];
   $('hud').style.display = 'flex';
+  setTimeout(() => { if (mode === 'school') friends.start(); }, 0);
   $('joy').style.display = 'block';
   $('mapBtn').style.display = 'block';
   $('zoom').style.display = 'flex';
@@ -3565,6 +3566,227 @@ function savePos() {
 
 // ================= Əsas dövr =================
 let last = performance.now();
+// Friends are opt-in. Flutter owns the device credentials, not this page.
+const friends = (() => {
+  const button = document.createElement('button');
+  button.className = 'pill';
+  button.id = 'schoolFriends';
+  button.textContent = 'Dostlar';
+  $('hud').insertBefore(button, $('stars'));
+  const panel = document.createElement('div');
+  panel.id = 'schoolCircle';
+  panel.hidden = true;
+  panel.innerHTML = `<style>
+  #schoolFriends{border:0;pointer-events:auto;background:#00695c;color:white;font-size:16px;min-height:46px;padding:8px 14px}
+  #schoolCircle{position:fixed;inset:0;z-index:65;background:#10283e99;color:#17364b;touch-action:pan-y;overflow:auto;padding:10px;box-sizing:border-box}
+  #schoolCircle *{box-sizing:border-box;touch-action:pan-y}
+  #schoolCircle section{margin:0 auto;max-width:525px;padding:16px;border-radius:23px;background:#f5fbfa;box-shadow:0 12px 36px #0e304544;font-size:15px}
+  #schoolCircle header,#schoolCircle form,#schoolCircle .peer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  #schoolCircle header{justify-content:space-between;font-size:22px;font-weight:800}
+  #schoolCircle p{margin:7px 0;line-height:1.4}
+  #schoolCircle button{background:#007365;color:white;border:0;border-radius:13px;min-height:42px;padding:9px 14px;font:inherit;font-weight:700;touch-action:manipulation}
+  #schoolCircle button.secondary{color:#24516a;background:#e0edf1}
+  #schoolCircle button.block{color:#9c3431;background:#ffede7}
+  #schoolCircle input{user-select:text;-webkit-user-select:text;border:2px solid #91c7be;padding:10px;border-radius:12px;font:inherit;font-size:16px;min-width:0;flex:1}
+  #schoolCircle .peer{background:#fff;margin:7px 0;border-radius:15px;padding:9px;border:1px solid #cee5df}
+  #schoolCircle .peer span{flex:1;min-width:100px;overflow-wrap:anywhere;font-weight:700}
+  #circleMe{font-weight:800;color:#035f54;user-select:text;-webkit-user-select:text}
+  #circleStatus{color:#853e22;font-weight:600}
+  @media(max-width:580px){#hud #name{max-width:23vw;font-size:15px;padding:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#schoolFriends,#hud #stars{font-size:14px;padding:7px 10px}}
+  </style><section role="dialog" aria-label="Dostlar"><header>Dostlar<button class="secondary" id="circleClose" aria-label="Bağla">✕</button></header>
+  <p id="circleMe"></p><p id="circleHint"></p>
+  <form id="circleForm"><input id="circleText" aria-label="İstifadəçi adı və ya kod" autocomplete="off" maxlength="18" autocapitalize="off" spellcheck="false" required><button id="circleAction">Tap</button></form>
+  <p id="circleStatus" role="status"></p><div id="circleMatch"></div><div id="circlePeople"></div>
+  <button class="secondary" id="circleMode">Oflayn görün</button></section>`;
+  document.body.appendChild(panel);
+  const field = $('circleText');
+  const notice = $('circleStatus');
+  const list = $('circlePeople');
+  const match = $('circleMatch');
+  const errors = { network: 'Bağlantı alınmadı. İnterneti yoxla.', nickname: 'Hərflə başla. 3–18 hərf, rəqəm və ya _ yaz.', taken: 'Bu ad tutulub. Başqa ad seç.', missing: 'Tapılmadı. Adı və ya kodu yoxla.', self: 'Bu sənin öz profilindir.', exists: 'Artıq siyahındadır.', full: 'Dost siyahısı doludur.', limit: 'Bir az gözlə və yenidən yoxla.', invalid: 'Əməliyyat alınmadı.' };
+  let state = 'loading', people = [], seq = 0, active = null, queued = null, timer, watch, stamp = 0;
+  let drawn = '', known = new Set(), lastSound = 0;
+  const models = new Map();
+  function showState() {
+    const ready = state === 'ready';
+    $('circleForm').style.display = ready || state === 'register' ? 'flex' : 'none';
+    $('circleMode').hidden = !(ready || state === 'hidden' || state === 'retry');
+    $('circleMode').textContent = ready ? 'Oflayn görün' : state === 'retry' ? 'Yenidən yoxla' : 'Onlayn ol';
+    $('circleAction').textContent = ready ? 'Tap' : 'Qoşul';
+    field.placeholder = ready ? 'İstifadəçi adı və ya kod' : 'Ləqəb seç, məsələn Ulduz_7';
+    $('circleHint').textContent = ready ? 'Yalnız tanıdığın dostları qəbul et.' : state === 'register' ? 'Əsl adını yazma. Dostların səni ləqəb və ya kodla tapa bilər. Onlayn olanda dostların məktəbdəki avatarını görəcək.' : state === 'hidden' ? 'Oflayn görünürsən.' : state === 'loading' ? 'Yoxlanılır…' : '';
+    if (!ready) {
+      $('circleMe').textContent = '';
+      list.textContent = match.textContent = drawn = '';
+      button.textContent = 'Dostlar';
+      people = [];
+      hideModels();
+    }
+  }
+  function row(parent, nick, label, actions) {
+    const item = document.createElement('div');
+    item.className = 'peer';
+    const title = document.createElement('span');
+    title.textContent = nick + (label ? ' · ' + label : '');
+    item.appendChild(title);
+    for (const [action, caption, style] of actions) {
+      const el = document.createElement('button');
+      el.className = style || '';
+      el.textContent = caption;
+      el.onclick = () => request(action, nick);
+      item.appendChild(el);
+    }
+    parent.appendChild(item);
+  }
+  function display(data) {
+    state = 'ready';
+    showState();
+    $('circleMe').textContent = '@' + data.nick + '  ·  Kodun ' + data.code;
+    people = data.people;
+    stamp = Date.now();
+    const incoming = people.filter(p => p.state === 'in');
+    const newRequest = incoming.some(p => !known.has(p.nick));
+    known = new Set(incoming.map(p => p.nick));
+    button.textContent = 'Dostlar' + (incoming.length ? ' (' + incoming.length + ')' : '');
+    if (newRequest && !lesson && !paused && stamp - lastSound > 30000) {
+      lastSound = stamp;
+      send({ type: 'say', ids: ['friend_request'] });
+    }
+    const signature = JSON.stringify(people.map(p => [p.nick, p.state, p.online, p.pose?.f]));
+    if (drawn === signature) return;
+    drawn = signature;
+    list.textContent = people.length ? '' : 'İlk dostunu istifadəçi adı və ya kodla tap.';
+    const block = ['block', 'Blokla', 'block'];
+    for (const kind of ['in','friends','out','blocked']) for (const p of people) {
+      if (p.state !== kind) continue;
+      if (kind === 'in') row(list,p.nick,'Dəvət', [['accept','Qəbul et'],['decline','Rədd et','secondary'],block]);
+      if (kind === 'friends') row(list,p.nick, p.online ? '🟢 Onlayn' + (p.pose ? ' · Mərtəbə ' + (p.pose.f + 1) : '') : 'Oflayn', [['remove','Sil','secondary'],block]);
+      if (kind === 'out') row(list,p.nick,'Gözləyir', [['cancel','Ləğv et','secondary']]);
+      if (kind === 'blocked') row(list,p.nick,'Bloklanıb', [['unblock','Blokdan çıxar','secondary']]);
+    }
+  }
+  function schedule(delay) {
+    clearTimeout(timer);
+    if (state === 'ready' || state === 'retry') timer = setTimeout(() => request('sync'), delay);
+  }
+  function request(action, target = '') {
+    if (mode !== 'school') return;
+    if (active) {
+      if (action !== 'sync') queued = [action, target];
+      return;
+    }
+    if (action === 'sync' && (paused || document.hidden)) { schedule(2000); return; }
+    clearTimeout(timer);
+    if (action !== 'sync') notice.textContent = 'Gözlə…';
+    const id = ++seq;
+    active = { id, action };
+    watch = setTimeout(() => result(id, {error:'network'}), 9500);
+    const pose = { x: avatar.position.x, z: avatar.position.z, ry: avatar.rotation.y, f: curFloor, sit: !!sitting && !standAnswer };
+    // Keep periodic packets out of the game's debug history.
+    if (window.FlutterBridge) window.FlutterBridge.postMessage(JSON.stringify({type:'friends',request:id,action,target,pose}));
+    else result(id, {error:'network'});
+  }
+  function result(id, data) {
+    if (active?.id !== id || mode !== 'school') return;
+    clearTimeout(watch);
+    const { action } = active;
+    active = null;
+    if (action !== 'sync') match.textContent = '';
+    if (action === 'offline' || data.error === 'hidden' || data.error === 'register') {
+      state = data.error === 'register' ? 'register' : 'hidden';
+      notice.textContent = field.value = '';
+      showState();
+    } else if (data.error || !data.people) {
+      if (action === 'sync' || action === 'resume') { state = 'retry'; showState(); }
+      notice.textContent = errors[data.error] || errors.network;
+    } else {
+      if (state !== 'ready' || action !== 'sync') notice.textContent = '';
+      display(data);
+      if (action === 'register' || action === 'invite') field.value = '';
+      if (data.found) row(match, data.found, '', [['invite','Dəvət et']]);
+      if (action === 'invite') notice.textContent = 'Dəvət göndərildi.';
+    }
+    if (queued) { const args = queued; queued = null; request(...args); return; }
+    schedule(state === 'retry' ? 10000 : people.some(p => p.online) ? 1300 : panel.hidden ? 5400 : 2600);
+  }
+  button.onclick = () => {
+    panel.hidden = false;
+    if (state === 'ready' || state === 'retry') request('sync');
+  };
+  $('circleClose').onclick = () => { panel.hidden = true; field.blur(); };
+  $('circleMode').onclick = () => request(state === 'ready' ? 'offline' : state === 'retry' ? 'sync' : 'resume');
+  $('circleForm').onsubmit = e => {
+    e.preventDefault();
+    field.blur();
+    if (field.value.trim()) request(state === 'register' ? 'register' : 'find', field.value.trim());
+  };
+  field.oninput = () => { match.textContent = notice.textContent = ''; };
+  function hideModels() {
+    for (const m of models.values()) m.body.visible = false;
+  }
+  function addPeer() {
+    const body = buildAvatar(walkerLooks[models.size % walkerLooks.length]);
+    const badge = new THREE.Sprite(new THREE.SpriteMaterial({ transparent:true }));
+    badge.position.y = 2.12;
+    badge.scale.set(1.52, 0.32, 1);
+    body.add(badge);
+    scene.add(body);
+    body.visible = false;
+    return { body, badge };
+  }
+  function stepFriends(dt, t) {
+    if (state !== 'ready' || Date.now() - stamp > 9000) { hideModels(); return; }
+    let slot = 0;
+    for (const peer of people) {
+      const p = peer.pose;
+      if (peer.state !== 'friends' || !peer.online || !p || p.f !== curFloor) continue;
+      const distance = Math.hypot(p.x-avatar.position.x,p.z-avatar.position.z);
+      if (distance > 26) continue;
+      if (!models.has(slot)) models.set(slot, addPeer());
+      const m = models.get(slot++);
+      const a = m.body;
+      if (m.nick !== peer.nick) {
+        m.nick = peer.nick;
+        m.badge.material.map?.dispose();
+        m.badge.material.map = labelTexture(peer.nick, { w:600, h:126, bg:'#00695C', fg:'#FFFFFF', font:45 });
+        m.badge.material.needsUpdate = true;
+        a.visible = false;
+      }
+      // Separate pupils who spawned at the same gate or chose the same desk.
+      const x = p.x + (distance < 0.48 ? 0.86 : 0);
+      const delta = Math.hypot(x-a.position.x, p.z-a.position.z);
+      const blend = !a.visible || delta > 7 || p.sit ? 1 : 1 - Math.exp(-dt*4);
+      a.position.set(a.position.x+(x-a.position.x)*blend,curFloor*school.FH,a.position.z+(p.z-a.position.z)*blend);
+      a.rotation.y = p.ry;
+      a.visible = true;
+      const u = a.userData;
+      if (p.sit && !u.sitting) mateSit(a);
+      if (!p.sit && u.sitting) { mateStand(a); u.knees.forEach(k => k.rotation.x = 0); }
+      if (u.bagG) u.bagG.visible = !p.sit;
+      animateAvatar(a,dt,p.sit ? 0 : Math.min(1,delta*1.8),t);
+      if (p.sit) {
+        u.legs.forEach(l => l.rotation.x = -1.45);
+        u.knees.forEach(k => k.rotation.x = 1.45);
+      }
+      if (slot >= (low ? 4 : 10)) break;
+    }
+    for (let i = slot; i < models.size; i++) models.get(i).body.visible = false;
+  }
+  function start() {
+    clearTimeout(timer);
+    clearTimeout(watch);
+    active = queued = null;
+    models.clear();
+    known.clear();
+    state = 'loading';
+    panel.hidden = true;
+    notice.textContent = field.value = '';
+    showState();
+    request('sync');
+  }
+  return { start, result, step:stepFriends };
+})();
+
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - last) / 1000);
@@ -3582,12 +3804,14 @@ function step(dt, t) {
     else resetWave(avatar);
   } else if (mode === 'school' && avatar) {
     updateSchool(dt, t);
+    friends.step(dt, t);
   }
 }
 requestAnimationFrame(loop);
 
 // ================= Flutter-dən çağırılan API =================
 window.game = {
+  friendsResult: friends.result,
   showCreator,
   updateAvatar,
   enterSchool,
