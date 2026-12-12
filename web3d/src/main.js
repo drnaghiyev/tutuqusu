@@ -165,6 +165,7 @@ let camWalls = [];
 let fading = false;
 let running = false;
 let sitting = null; // oturulan yer
+let pendingClassroom = null;
 let lying = null; // yataqda uzanıb
 let sleeping = false;
 let stuckT = 0;
@@ -239,7 +240,7 @@ function enterSchool(data) {
     low = qualityPref === 'low' || (qualityPref === 'auto' && weakDevice);
   }
   applyQuality();
-  avatar = buildAvatar(data.avatar);
+  avatar = buildAvatar({ ...data.avatar, bag: data.avatar?.bag || '#1565C0' });
   avatar.traverse((o) => (o.castShadow = true));
   const p = data.position;
   setFloor(p && p.f ? Math.min(p.f, school.floors.length - 1) : 0);
@@ -263,6 +264,7 @@ function enterSchool(data) {
   $('acts').style.display = 'flex';
   running = false;
   sitting = null;
+  pendingClassroom = null;
   lying = null;
   sleeping = false;
   arrive = null;
@@ -554,10 +556,7 @@ function updateSchool(dt, t) {
     avatar.userData.arms[1].rotation.z = -0.2;
     avatar.userData.elbows[1].rotation.x = -0.3;
   }
-  // Oturanda çanta yerdə, qalxanda yenə çiyində
-  const au = avatar.userData;
-  if (sitting && !au.bagDown && sitting.seat) putBag(avatar, scene, sitting.seat, avatar.rotation.y, curFloor * school.FH, curFloor);
-  else if (!sitting && !atBoard && au.bagDown) bagUp(avatar);
+  updatePlayerBag(dt);
   eatPose(t);
   stairStep(dt);
   updateBalls(dt, mv);
@@ -570,6 +569,7 @@ function updateSchool(dt, t) {
   const room = roomAt(avatar.position.x, avatar.position.z);
   if (room !== currentRoom) {
     currentRoom = room;
+    pendingClassroom = room && !room.kind && !room.def.canteen ? room : null;
     showPanel(room);
     if (room && room.kind === 'stairs') {
       path = [];
@@ -581,6 +581,11 @@ function updateSchool(dt, t) {
       bubble(room.kind === 'court' ? `${room.def.emoji} ${room.def.title}: oynayaq!` : `${room.def.emoji} ${room.def.title} otağına xoş gəldin!`);
       room.waveUntil = t + 2;
     }
+  }
+  if (pendingClassroom && !fading && !lesson && !joyActive && !path.length && !arrive && !held) {
+    const classroom = pendingClassroom;
+    pendingClassroom = null;
+    approachClassroomSeat(classroom);
   }
   // Müəllimlər
   for (const r of school.floors[curFloor].rooms) {
@@ -1221,6 +1226,7 @@ function ringBell() {
     const fl = homeRoom.floor ? ` (${homeRoom.floor + 1}-ci mərtəbə)` : '';
     bubble(`🔔 ${dayIdx + 1}-ci dərs: ${l.emoji} ${l.title}. ${homeRoom === ownRoom ? homeRoom.def.title + 'nə' : homeRoom.def.emoji + ' ' + homeRoom.def.title + ' otağına'} gəl${fl}!`);
     $('bellGo').textContent = '🏫 Sinfə get';
+    if (currentRoom === homeRoom) pendingClassroom = homeRoom;
     sendMates('class');
   }
   $('bellGo').dataset.to = '';
@@ -1276,6 +1282,63 @@ function putBag(a, parent, seat, rotY, y, floor) {
   const side = near && (near.x - seat.x) * rx + (near.z - seat.z) * rz > 0 ? -1 : 1;
   const k = near ? Math.min(0.4, bd / 2) : 0.4;
   bagDown(a, parent, seat.x + rx * side * k, y, seat.z + rz * side * k, rotY);
+}
+
+function approachClassroomSeat(room) {
+  const scheduled = bellState.active && !curLesson()?.pe && room === homeRoom;
+  if (sitting && (!scheduled || sitting.seat === playerSeat)) return;
+  if (sitting) standUp();
+  const seats = school.floors[curFloor].seats.filter(inRoom(room));
+  const p = avatar.position;
+  const distance = (s) => Math.hypot(s.x - p.x, s.z - p.z);
+  const seat = scheduled ? playerSeat : seats
+    .filter((s) => !mates.some((m) => m.userData.state === 'seated' && m.userData.seat === s))
+    .sort((a, b) => distance(a) - distance(b))[0];
+  if (!seat) return;
+
+  // Partaların arasındakı keçidlə stulun arxasına get.
+  const approachX = seat.x - room.side * 0.35;
+  const approach = V(approachX, seat.z);
+  path = [V(p.x, room.zc), V(approachX, room.zc), approach];
+  stuckT = 0;
+  arrive = () => {
+    if (currentRoom !== room || curFloor !== room.floor || Math.hypot(p.x - approach.x, p.z - approach.z) > 0.38) return;
+    sitting = { seat, back: p.clone(), classroom: room, bagDelay: 0.28 };
+    p.set(seat.x, curFloor * school.FH, seat.z);
+    avatar.rotation.y = room.side * Math.PI / 2;
+    cam.yaw = avatar.rotation.y + Math.PI;
+    send({ type: 'action', action: 'sit' });
+  };
+}
+
+function updatePlayerBag(dt) {
+  const u = avatar.userData;
+  if (!sitting) {
+    if (!atBoard && u.bagDown) bagUp(avatar);
+    return;
+  }
+  if (!sitting.seat || !u.bagG) return;
+  if (!sitting.classroom) {
+    if (!u.bagDown) putBag(avatar, scene, sitting.seat, avatar.rotation.y, curFloor * school.FH, curFloor);
+    return;
+  }
+
+  const parent = school.floors[curFloor].group;
+  if (!u.bagDown) {
+    sitting.bagDelay -= dt;
+    if (sitting.bagDelay > 0) return;
+    const from = parent.worldToLocal(u.bagG.getWorldPosition(new THREE.Vector3()));
+    putBag(avatar, parent, sitting.seat, avatar.rotation.y, 0, curFloor);
+    sitting.bagSlide = { from, to: u.bagG.position.clone(), progress: 0 };
+  }
+  const slide = sitting.bagSlide;
+  if (!slide) return;
+  slide.progress = Math.min(1, slide.progress + dt / 0.45);
+  const hand = Math.sin(slide.progress * Math.PI);
+  u.arms[1].rotation.x += hand * 0.65;
+  u.arms[1].rotation.z -= hand * 0.55;
+  u.bagG.position.lerpVectors(slide.from, slide.to, slide.progress);
+  if (slide.progress === 1) sitting.bagSlide = null;
 }
 
 function updateClass(dt, t) {
@@ -1354,7 +1417,9 @@ function updateClass(dt, t) {
   }
   if (bellState.active && !lesson && curLesson()) {
     const l = curLesson();
-    if (l.pe ? currentRoom && currentRoom.def.id === 'futbol' : curFloor === (homeRoom.floor || 0) && currentRoom === homeRoom) startLesson();
+    const seated = currentRoom === homeRoom && curFloor === homeRoom.floor
+      && sitting && sitting.seat === playerSeat && avatar.userData.bagDown && !sitting.bagSlide;
+    if (l.pe ? currentRoom?.def.id === 'futbol' : seated) startLesson();
   }
   if (lesson && !lesson.pe && !atBoard && (curFloor !== (homeRoom.floor || 0) || currentRoom !== homeRoom)) endLesson(true);
 }
@@ -1465,13 +1530,6 @@ function startLesson() {
   for (const a of mates) if (a.userData.state !== 'seated' || a.userData.where !== 'class') {
     a.userData.where = 'class';
     seatMate(a, homeRoom, a.userData.seat);
-  }
-  if (playerSeat) {
-    if (sitting) standUp();
-    sitting = { seat: playerSeat, back: avatar.position.clone() };
-    avatar.position.set(playerSeat.x, curFloor * school.FH, playerSeat.z);
-    avatar.rotation.y = (homeRoom.side * Math.PI) / 2;
-    cam.yaw = avatar.rotation.y + Math.PI;
   }
   runLesson(tok);
 }
@@ -2550,9 +2608,11 @@ function sitDown() {
   if (sitting) return standUp();
   path = [];
   const seat = nearbySeat();
-  sitting = { seat, back: avatar.position.clone() };
+  const classroom = currentRoom && !currentRoom.kind && !currentRoom.def.canteen && seat && inRoom(currentRoom)(seat) ? currentRoom : null;
+  sitting = { seat, back: avatar.position.clone(), classroom, bagDelay: 0.28 };
   if (seat) {
     avatar.position.set(seat.x, curFloor * school.FH, seat.z);
+    if (classroom) avatar.rotation.y = classroom.side * Math.PI / 2;
   }
   send({ type: 'action', action: 'sit' });
 }
@@ -3212,6 +3272,7 @@ function goToRoom(id) {
     const t = r.center.clone();
     t.x = r.door.x + r.side * 4.0;
     routeTo(t, r);
+    if (currentRoom === r && !r.def.canteen) pendingClassroom = r;
   };
   changeFloor(r.floor || 0, go);
 }
