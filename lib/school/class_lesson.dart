@@ -45,6 +45,9 @@ Map<String, Object> _fromQuiz(QuizQuestion q) {
     'targets': targets,
     'answer': right,
     'options': labels,
+    'spoken': [
+      for (final o in q.options) o.text ?? o.phrase?.text ?? o.emoji ?? '',
+    ],
     'colors': colors,
     'correct': q.correct,
   };
