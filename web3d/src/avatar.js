@@ -269,19 +269,26 @@ export function buildAvatar(input) {
     const star = add(body, new THREE.CircleGeometry(0.07, 5), mat('#FFFFFF'), 0, 0.08, 0.178);
     star.rotation.z = Math.PI / 2;
   }
+  let bagG = null;
+  let strapG = null;
   if (cfg.bag) {
-    // Arxada çanta və çiyinlərdən keçən qayışlar
+    // Arxada çanta və çiyinlərdən keçən qayışlar (oturanda çanta yerə qoyulur)
+    bagG = new THREE.Group();
+    strapG = new THREE.Group();
     const bagM = mat(cfg.bag);
-    add(body, new THREE.BoxGeometry(0.34, 0.4, 0.16), bagM, 0, 0.02, -0.27);
-    add(body, new THREE.BoxGeometry(0.3, 0.16, 0.05), mat('#FFFFFF', { roughness: 0.6 }), 0, -0.06, -0.36).material.color.lerp(new THREE.Color(cfg.bag), 0.6);
-    add(body, new THREE.BoxGeometry(0.36, 0.06, 0.17), bagM, 0, 0.23, -0.27);
+    add(bagG, new THREE.BoxGeometry(0.34, 0.4, 0.16), bagM, 0, 0.02, -0.27);
+    add(bagG, new THREE.BoxGeometry(0.3, 0.16, 0.05), mat('#FFFFFF', { roughness: 0.6 }), 0, -0.06, -0.36).material.color.lerp(new THREE.Color(cfg.bag), 0.6);
+    add(bagG, new THREE.BoxGeometry(0.36, 0.06, 0.17), bagM, 0, 0.23, -0.27);
     const strapM = mat(new THREE.Color(cfg.bag).multiplyScalar(0.7));
     for (const s of [-1, 1]) {
-      const st = add(body, new THREE.BoxGeometry(0.04, 0.5, 0.02), strapM, s * 0.12, 0.08, 0.17);
+      const st = add(strapG, new THREE.BoxGeometry(0.04, 0.5, 0.02), strapM, s * 0.12, 0.08, 0.17);
       st.rotation.x = -0.05;
-      const top = add(body, new THREE.BoxGeometry(0.04, 0.025, 0.36), strapM, s * 0.12, 0.31, -0.03);
+      const top = add(strapG, new THREE.BoxGeometry(0.04, 0.025, 0.36), strapM, s * 0.12, 0.31, -0.03);
       top.rotation.x = 0.05;
     }
+    mergeInto(bagG);
+    mergeInto(strapG);
+    body.add(bagG, strapG);
   }
   mergeInto(body);
   root.add(body);
@@ -364,7 +371,7 @@ export function buildAvatar(input) {
   shadow.position.y = 0.01;
   root.add(shadow);
 
-  root.userData = { legs, knees, arms, elbows, hands, head, body, mouth: inner, phase: 0, cfg };
+  root.userData = { legs, knees, arms, elbows, hands, head, body, mouth: inner, phase: 0, cfg, bagG, strapG, bagDown: false };
   return root;
 }
 
@@ -465,4 +472,31 @@ export function stopTalk(avatar) {
   u.arms[1].rotation.z = 0.08;
   u.head.rotation.x = 0;
   setMouth(avatar, 0);
+}
+
+/** Çantanı çiyindən çıxarıb yerə (partanın yanına) qoyur. */
+export function bagDown(avatar, parent, x, y, z, rotY) {
+  const u = avatar.userData;
+  if (!u.bagG || u.bagDown) return;
+  u.bagDown = true;
+  u.strapG.visible = false;
+  const sc = new THREE.Vector3();
+  u.body.getWorldScale(sc);
+  parent.add(u.bagG);
+  u.bagG.scale.copy(sc);
+  u.bagG.rotation.set(0, rotY, 0);
+  // Çantanın mərkəzi gövdəyə görə arxadadır: yerə düz otursun
+  const off = new THREE.Vector3(0, 0, 0.27 * sc.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
+  u.bagG.position.set(x + off.x, y + 0.18 * sc.y, z + off.z);
+}
+/** Çantanı yenə çiyinə taxır. */
+export function bagUp(avatar) {
+  const u = avatar.userData;
+  if (!u.bagG || !u.bagDown) return;
+  u.bagDown = false;
+  u.body.add(u.bagG);
+  u.bagG.position.set(0, 0, 0);
+  u.bagG.rotation.set(0, 0, 0);
+  u.bagG.scale.set(1, 1, 1);
+  u.strapG.visible = true;
 }

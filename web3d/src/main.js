@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { animateAvatar, buildAvatar, eatArm, relaxAvatar, resetWave, setMouth, shakeAvatar, stopTalk, talkAvatar, waveAvatar } from './avatar.js';
+import { animateAvatar, bagDown, bagUp, buildAvatar, eatArm, relaxAvatar, resetWave, setMouth, shakeAvatar, stopTalk, talkAvatar, waveAvatar } from './avatar.js';
 import { sfx } from './sfx.js';
 import { boardTexture, labelTexture, skyTexture } from './textures.js';
 import { buildSchool, deskKit, LAYOUT } from './world.js';
@@ -17,9 +17,9 @@ const send = (msg) => {
 // Səs bitənə qədər gözləmək: Flutter səsi çalıb qurtaranda sayDone(sid) çağırır
 let sayId = 0;
 const sayWaits = new Map();
-function sayWait(ids) {
+function sayWait(ids, male) {
   const sid = ++sayId;
-  send({ type: 'say', ids, sid });
+  send({ type: 'say', ids, sid, male: !!male });
   if (!window.FlutterBridge) return Promise.resolve();
   return new Promise((res) => {
     sayWaits.set(sid, res);
@@ -554,6 +554,10 @@ function updateSchool(dt, t) {
     avatar.userData.arms[1].rotation.z = -0.2;
     avatar.userData.elbows[1].rotation.x = -0.3;
   }
+  // Oturanda çanta yerdə, qalxanda yenə çiyində
+  const au = avatar.userData;
+  if (sitting && !au.bagDown && sitting.seat) putBag(avatar, scene, sitting.seat, avatar.rotation.y, curFloor * school.FH, curFloor);
+  else if (!sitting && !atBoard && au.bagDown) bagUp(avatar);
   eatPose(t);
   stairStep(dt);
   updateBalls(dt, mv);
@@ -579,14 +583,24 @@ function updateSchool(dt, t) {
   }
   // Müəllimlər
   for (const r of school.floors[curFloor].rooms) {
-    animateAvatar(r.teacher, dt, 0, t + r.zc);
-    if (r.waveUntil && t < r.waveUntil) waveAvatar(r.teacher, t);
+    const sp = r === homeRoom ? moveTeacher(r, dt) : 0;
+    animateAvatar(r.teacher, dt, sp, t + r.zc);
+    if (sp) {
+      // yeriyir
+    } else if (r.waveUntil && t < r.waveUntil) waveAvatar(r.teacher, t);
     else if ((r.waveUntil && t < r.waveUntil + 3) || (r.talkUntil && t < r.talkUntil)) {
       resetWave(r.teacher);
       talkAvatar(r.teacher, t);
     } else {
       resetWave(r.teacher);
       stopTalk(r.teacher);
+    }
+    if (r === homeRoom && r.pointUntil && t < r.pointUntil) {
+      // Əli ilə yeri göstərir
+      const a = r.teacher.userData;
+      a.arms[1].rotation.x = -1.45;
+      a.arms[1].rotation.z = 0;
+      a.elbows[1].rotation.x = -0.1;
     }
   }
 
@@ -1241,6 +1255,26 @@ function seatMate(a, room, seat) {
   a.position.set(seat.x, 0, seat.z);
   a.rotation.y = room === canteen ? (seat.z > room.zc ? Math.PI : 0) : (room.side * Math.PI) / 2;
   mateSit(a);
+  putBag(a, a.parent, seat, a.rotation.y, 0, room.floor || 0);
+}
+/** Oturanda çanta çiyindən çıxır, stulun yanında yerə qoyulur (qonşu tərəfdə yox). */
+function putBag(a, parent, seat, rotY, y, floor) {
+  const rx = Math.cos(rotY);
+  const rz = -Math.sin(rotY);
+  const list = [...(school.floors[floor] ? school.floors[floor].seats : []), ...(floor === 0 ? school.seats : [])];
+  let near = null;
+  let bd = 2;
+  for (const o of list) {
+    if (o === seat) continue;
+    const d = Math.hypot(o.x - seat.x, o.z - seat.z);
+    if (d > 0.01 && d < bd) {
+      bd = d;
+      near = o;
+    }
+  }
+  const side = near && (near.x - seat.x) * rx + (near.z - seat.z) * rz > 0 ? -1 : 1;
+  const k = near ? Math.min(0.4, bd / 2) : 0.4;
+  bagDown(a, parent, seat.x + rx * side * k, y, seat.z + rz * side * k, rotY);
 }
 
 function updateClass(dt, t) {
@@ -1248,6 +1282,7 @@ function updateClass(dt, t) {
   if (!bellState.active && !lesson && dayPhase !== 'done' && t > bellState.next) ringBell();
   for (const a of mates) {
     const u = a.userData;
+    if (u.bagDown && u.state !== 'seated' && u.state !== 'board') bagUp(a);
     if (u.state === 'yard') {
       if (wander(a, dt, t, u.where === 'pe' ? 2.2 : 1.3)) {
         u.wait -= dt;
@@ -1331,6 +1366,58 @@ function setBoard(q) {
   m.needsUpdate = true;
 }
 
+// ---------- Müəllimin hərəkəti: şagirdə dönür, lövhəyə yaxınlaşır, yeri göstərir ----------
+function angTo(a, b, k) {
+  let d = b - a;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return a + d * Math.min(1, k);
+}
+function teacherHome(T) {
+  if (!T.userData.home) T.userData.home = { p: T.position.clone(), rot: T.rotation.y };
+  return T.userData.home;
+}
+function moveTeacher(r, dt) {
+  const T = r.teacher;
+  const h = teacherHome(T);
+  if (r.tGo) {
+    const dx = r.tGo.x - T.position.x;
+    const dz = r.tGo.z - T.position.z;
+    const d = Math.hypot(dx, dz);
+    if (d > 0.05) {
+      const st = Math.min(d, 1.2 * dt);
+      T.position.x += (dx / d) * st;
+      T.position.z += (dz / d) * st;
+      T.rotation.y = angTo(T.rotation.y, Math.atan2(dx, dz), dt * 8);
+      return 1.2;
+    }
+    r.tGo = null;
+  }
+  const L = r.tLook;
+  const want = L ? Math.atan2(L.x - T.position.x, L.z - T.position.z) : h.rot;
+  T.rotation.y = angTo(T.rotation.y, want, dt * 6);
+  return 0;
+}
+/** Müəllim bu nöqtəyə baxır (null: sinfə). */
+function teacherLook(p) {
+  homeRoom.tLook = p || null;
+}
+/** Müəllim bu yerə gedir (null: öz yerinə qayıdır). */
+function teacherGo(p) {
+  const T = homeRoom.teacher;
+  homeRoom.tGo = p ? V(p.x, p.z) : teacherHome(T).p.clone();
+}
+function resetTeachers(r) {
+  r.tGo = null;
+  r.tLook = null;
+  r.pointUntil = 0;
+  for (const T of [r.teacherF, r.teacherM]) {
+    if (!T || !T.userData.home) continue;
+    T.position.copy(T.userData.home.p);
+    T.rotation.y = T.userData.home.rot;
+  }
+}
+
 /** Müəllim danışır: kişi müəllimdə səs faylının sonu _m olur. */
 function tId(id) {
   const l = curLesson();
@@ -1339,7 +1426,8 @@ function tId(id) {
 async function teacherSay(ids, sec) {
   // Müəllim cümləsini sona qədər deyir, sonra dərs davam edir
   homeRoom.talkUntil = nowS() + 30;
-  await Promise.all([wait(sec * 1000), ids.length ? sayWait(ids) : null]);
+  const l = curLesson();
+  await Promise.all([wait(sec * 1000), ids.length ? sayWait(ids, !!(l && l.male)) : null]);
   homeRoom.talkUntil = 0;
 }
 
@@ -1470,6 +1558,7 @@ async function mateTurn(q, tok) {
   if (!alive()) return;
   const m = raisers[0];
   const u = m.userData;
+  teacherLook(m.position);
   await teacherSay([tId('t_call_' + u.slug)], 1.0);
   if (!alive()) return;
   mateStand(m);
@@ -1500,6 +1589,7 @@ async function mateTurn(q, tok) {
   }
   u.standing = false;
   mateSit(m);
+  teacherLook(null);
 }
 
 
@@ -1554,6 +1644,23 @@ function boardSpot() {
   const b = homeRoom.board.position;
   return V(b.x - homeRoom.side * 0.95, homeRoom.zc + 0.9);
 }
+/** Müəllim lövhədəki şagirdin yanında, bir az sinfə tərəf durur. */
+function teacherBoardSpot() {
+  const s = boardSpot();
+  const T = homeRoom.teacher;
+  const h = teacherHome(T);
+  // Şagirdin yanında, müəllimin öz tərəfində (z üzrə)
+  const dz = Math.sign(h.p.z - s.z) || 1;
+  return V(s.x - homeRoom.side * 0.35, s.z + dz * 1.0);
+}
+/** Müəllim şagirdin yerini əli ilə göstərir və "Yerinə keç" deyir. */
+async function sendToSeat(seat) {
+  teacherLook(V(seat.x, seat.z));
+  await wait(450);
+  homeRoom.pointUntil = nowS() + 2.4;
+  await teacherSay([tId('t_seat')], 2.0);
+  homeRoom.pointUntil = 0;
+}
 /** Lövhəyə gedən yol: partalar arasından keçid (zc) ilə. */
 function boardPath(from) {
   const s = boardSpot();
@@ -1573,11 +1680,14 @@ async function mateBoardTurn(tok) {
   boardWrite(pr.text, []);
   await teacherSay([tId('t_bcall_' + u.slug)], 1.2);
   if (!alive()) return;
+  teacherLook(m.position);
   mateStand(m);
   u.state = 'board';
   u.path = boardPath(m.position);
+  teacherGo(teacherBoardSpot());
   await until(() => !u.path.length || !alive());
   if (!alive()) return;
+  teacherLook(m.position);
   u.atBoard = true;
   const lines = [];
   for (const st of pr.steps) {
@@ -1591,9 +1701,14 @@ async function mateBoardTurn(tok) {
   await mateSay(pr.answer, u.boy);
   bubble(`✅ ${u.name} lövhədə misalı həll etdi: ${pr.steps[pr.steps.length - 1]}`);
   await teacherSay([tId('t_good')], 1.6);
+  if (!alive()) return;
+  await sendToSeat(u.seat);
+  if (!alive()) return;
   u.path = [V(m.position.x, homeRoom.zc + 0.9), V(u.seat.x, homeRoom.zc + 0.9), V(u.seat.x, u.seat.z)];
   await until(() => !u.path.length || !alive());
   seatMate(m, homeRoom, u.seat);
+  teacherLook(null);
+  teacherGo(null);
   boardWrite(curLesson() ? curLesson().emoji + ' ' + curLesson().title : '', []);
 }
 
@@ -1614,9 +1729,12 @@ async function playerBoardTurn(tok) {
     relaxAvatar(avatar);
   }
   atBoard = true;
+  teacherLook(avatar.position);
   path = boardPath(avatar.position);
+  teacherGo(teacherBoardSpot());
   await until(() => !path.length || !alive());
   if (!alive()) return;
+  teacherLook(avatar.position);
   avatar.rotation.y = (homeRoom.side * Math.PI) / 2;
   const ok = await chalkInput(pr, tok);
   if (!alive()) return;
@@ -1627,9 +1745,13 @@ async function playerBoardTurn(tok) {
   send({ type: 'classAnswer', correct: ok });
   await teacherSay([tId(ok ? 't_good' : 't_wrong')], 2.4);
   if (!alive()) return;
+  await sendToSeat(playerSeat);
+  if (!alive()) return;
+  teacherGo(null);
   path = [V(avatar.position.x, homeRoom.zc + 0.9), V(playerSeat.x, homeRoom.zc + 0.9), V(playerSeat.x, playerSeat.z)];
   await until(() => !path.length || !alive());
   atBoard = false;
+  teacherLook(null);
   if (!alive()) return;
   sitting = { seat: playerSeat, back: avatar.position.clone() };
   avatar.position.set(playerSeat.x, curFloor * school.FH, playerSeat.z);
@@ -1638,57 +1760,214 @@ async function playerBoardTurn(tok) {
 }
 let atBoard = false;
 
-/** Planşetdə təbaşir lövhəsi: rəqəm düymələri ilə cavab yazılır. */
+/** Yazılmış ifadəni hesablayır: "83 − 6", "77 ÷ 7", "x = 11" və s. Alınmasa null. */
+function evalExpr(str) {
+  let e = String(str).replace(/\s/g, '');
+  if (e.includes('=')) e = e.split('=').filter(Boolean).pop() || '';
+  e = e.replace(/−/g, '-').replace(/×|·/g, '*').replace(/÷|:/g, '/');
+  if (!e || !/^[0-9+\-*/().]+$/.test(e)) return null;
+  // Kiçik hesablayıcı: + − × ÷ və mötərizələr
+  let i = 0;
+  const num = () => {
+    if (e[i] === '(') {
+      i++;
+      const v = sum();
+      if (e[i++] !== ')') throw 0;
+      return v;
+    }
+    if (e[i] === '-') {
+      i++;
+      return -num();
+    }
+    const m = /^\d+(\.\d+)?/.exec(e.slice(i));
+    if (!m) throw 0;
+    i += m[0].length;
+    return Number(m[0]);
+  };
+  const prod = () => {
+    let v = num();
+    while (e[i] === '*' || e[i] === '/') v = e[i++] === '*' ? v * num() : v / num();
+    return v;
+  };
+  const sum = () => {
+    let v = prod();
+    while (e[i] === '+' || e[i] === '-') v = e[i++] === '+' ? v + prod() : v - prod();
+    return v;
+  };
+  try {
+    const v = sum();
+    return i === e.length && Number.isFinite(v) ? v : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/** Planşetdə təbaşir lövhəsi: rəqəm və işarə düymələri və ya qələmlə yazılır. */
 function chalkInput(pr, tok) {
   return new Promise((resolve) => {
     let val = '';
     let tries = 0;
+    let done = false;
+    const xq = pr.text.includes('x');
     $('chalkQ').textContent = pr.text;
     $('chalkA').textContent = '';
-    $('chalkS').textContent = '✍️ Cavabı yaz';
     $('chalkSteps').innerHTML = '';
-    const show = () => ($('chalkA').textContent = (pr.text.includes('x =') || pr.text.includes('x = ?') ? 'x = ' : '= ') + (val || '…'));
-    show();
+    const show = () => ($('chalkA').textContent = (val.includes('=') ? '' : xq ? 'x = ' : '= ') + (val || '…'));
     const pad = $('chalkPad');
-    pad.innerHTML = '';
+    const pen = $('chalkPen');
+    const cv = $('chalkCv');
+    const ctx = cv.getContext('2d');
     const finish = (ok) => {
+      if (done) return;
+      done = true;
       $('chalkSteps').innerHTML = pr.steps.map((x) => `<div>${x}</div>`).join('');
       setTimeout(() => {
         $('chalk').style.display = 'none';
         resolve(ok);
       }, ok ? 1500 : 2600);
     };
-    for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '−', '0', '⌫', '✔']) {
+    const alive = () => lesson && lesson.tok === tok && !done;
+    // ---- Rejim: rəqəmlə və ya qələmlə ----
+    const setMode = (m) => {
+      $('chalkTabNum').classList.toggle('on', m === 'num');
+      $('chalkTabPen').classList.toggle('on', m === 'pen');
+      pad.style.display = m === 'num' ? 'grid' : 'none';
+      pen.style.display = m === 'pen' ? 'block' : 'none';
+      $('chalkA').style.display = m === 'num' ? 'block' : 'none';
+      $('chalkS').textContent = m === 'num' ? '🔢 Düymələrlə yaz: rəqəmlər və + − × ÷ işarələri' : '✍️ Barmağınla lövhəyə yaz';
+      if (m === 'pen') fitCanvas();
+    };
+    $('chalkTabNum').onclick = (e) => {
+      e.stopPropagation();
+      setMode('num');
+    };
+    $('chalkTabPen').onclick = (e) => {
+      e.stopPropagation();
+      setMode('pen');
+    };
+    // ---- Düymələr ----
+    pad.innerHTML = '';
+    const keys = ['7', '8', '9', '+', '−', '4', '5', '6', '×', '÷', '1', '2', '3', '(', ')', '0', 'x', '=', '⌫', '✔'];
+    for (const k of keys) {
       const b = document.createElement('button');
       b.textContent = k;
       if (k === '✔') b.className = 'go';
+      else if ('+−×÷()=x'.includes(k)) b.className = 'op';
       b.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (!lesson || lesson.tok !== tok) return;
+        if (!alive()) return;
         if (k === '⌫') val = val.slice(0, -1);
-        else if (k === '−') val = val.startsWith('-') ? val.slice(1) : '-' + val;
         else if (k === '✔') {
-          if (!val || val === '-') return;
-          const ok = Number(val) === pr.answer;
+          if (!val) return;
+          const v = evalExpr(val);
+          if (v === null) {
+            $('chalkS').textContent = '🤔 Yazı tam deyil. Yoxla!';
+            return;
+          }
+          const ok = Math.abs(v - pr.answer) < 1e-9;
           sfx.pen();
+          boardWrite(pr.text, [(val.includes('=') ? '' : xq ? 'x = ' : '= ') + val]);
           if (ok) {
             $('chalkS').textContent = '✅ Düzdür!';
             finish(true);
           } else if (++tries < 2) {
             $('chalkS').textContent = '❌ Səhvdir. Bir də fikirləş!';
-            send({ type: 'say', ids: [tId('t_try')] });
+            send({ type: 'say', ids: [tId('t_try')], male: !!(curLesson() && curLesson().male) });
             val = '';
           } else {
             $('chalkS').textContent = `❌ Düzgün cavab: ${pr.answer}`;
             finish(false);
           }
-        } else if (val.replace('-', '').length < 5) val += k;
+        } else if (val.length < 18) val += k;
         show();
       });
       pad.appendChild(b);
     }
+    // ---- Qələm: barmaqla təbaşir kimi yazmaq ----
+    let drawing = false;
+    let wrote = false;
+    function fitCanvas() {
+      const w = cv.clientWidth || 480;
+      if (cv.width !== w * 2) {
+        cv.width = w * 2;
+        cv.height = 360;
+      }
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = '#FFFFFF';
+    }
+    const pt = (e) => {
+      const r = cv.getBoundingClientRect();
+      return [((e.clientX - r.left) / r.width) * cv.width, ((e.clientY - r.top) / r.height) * cv.height];
+    };
+    cv.onpointerdown = (e) => {
+      e.stopPropagation();
+      if (!alive()) return;
+      cv.setPointerCapture(e.pointerId);
+      drawing = true;
+      const [x, y] = pt(e);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 0.1, y);
+      ctx.stroke();
+    };
+    cv.onpointermove = (e) => {
+      if (!drawing) return;
+      const [x, y] = pt(e);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+      wrote = true;
+    };
+    cv.onpointerup = cv.onpointercancel = () => {
+      if (!drawing) return;
+      drawing = false;
+      sfx.pen();
+      // Yazı 3D lövhədə də görünür
+      const m = homeRoom.board.material;
+      boardWrite(pr.text, []);
+      const img = m.map.image;
+      const g = img.getContext && img.getContext('2d');
+      if (g) {
+        g.drawImage(cv, img.width * 0.08, img.height * 0.42, img.width * 0.84, img.height * 0.5);
+        m.map.needsUpdate = true;
+      }
+    };
+    $('chalkClear').onclick = (e) => {
+      e.stopPropagation();
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      wrote = false;
+      boardWrite(pr.text, []);
+    };
+    $('chalkDone').onclick = (e) => {
+      e.stopPropagation();
+      if (!alive()) return;
+      if (!wrote) {
+        $('chalkS').textContent = '✍️ Əvvəlcə həlli yaz';
+        return;
+      }
+      // Əl yazısını müəllim düzgün həllə baxaraq yoxlamağı təklif edir
+      $('chalkSteps').innerHTML = pr.steps.map((x) => `<div>${x}</div>`).join('');
+      $('chalkS').innerHTML = `Düzgün cavab: <b>${pr.answer}</b>. Sənin cavabın da belədir?`;
+      $('chalkSelf').style.display = 'flex';
+    };
+    $('chalkYes').onclick = (e) => {
+      e.stopPropagation();
+      $('chalkSelf').style.display = 'none';
+      if (alive()) finish(true);
+    };
+    $('chalkNo').onclick = (e) => {
+      e.stopPropagation();
+      $('chalkSelf').style.display = 'none';
+      if (alive()) finish(false);
+    };
+    $('chalkSelf').style.display = 'none';
     $('chalk').style.display = 'flex';
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    setMode('num');
+    show();
     lesson.chalkClose = () => {
+      done = true;
       $('chalk').style.display = 'none';
       resolve(false);
     };
@@ -1722,10 +2001,12 @@ async function runLesson(tok) {
       await mateTurn(q, tok);
     } else {
       standAnswer = true;
+      teacherLook(avatar.position);
       const ok = await playerTurn(q, tok);
       standAnswer = false;
       if (!alive()) return;
       await teacherSay([tId(ok ? 't_good' : 't_wrong')], 1.8);
+      teacherLook(null);
     }
   }
   if (!alive()) return;
@@ -1911,7 +2192,9 @@ function endLesson(aborted) {
     mateSit(a);
   }
   setKits(false);
+  resetTeachers(homeRoom);
   const wasPe = lesson.pe;
+  const wasMale = !!(curLesson() && curLesson().male);
   lesson = null;
   lessonTok++;
   syncMusic();
@@ -1939,7 +2222,7 @@ function endLesson(aborted) {
   if (dayIdx >= day.lessons.length) {
     dayPhase = 'done';
     sendMates('yard');
-    send({ type: 'say', ids: ['t_dayend'] });
+    send({ type: 'say', ids: ['t_dayend'], male: wasMale });
     bubble('🏠 Dərslər bitdi! Evə gedək: yemək ye, ev tapşırığını et, sonra yat.');
     $('hwBtn').style.display = 'block';
     $('bellGo').textContent = '🏠 Evə get';
@@ -1950,7 +2233,7 @@ function endLesson(aborted) {
     dayPhase = 'lunch';
     bellState.next = nowS() + 150;
     sendMates('canteen');
-    send({ type: 'say', ids: ['t_lunch'] });
+    send({ type: 'say', ids: ['t_lunch'], male: wasMale });
     bubble('🍽️ Böyük tənəffüs! Yeməkxanaya gedək.');
     $('bellGo').textContent = '🍽️ Yeməkxanaya get';
     $('bellGo').style.display = 'block';
@@ -1959,7 +2242,7 @@ function endLesson(aborted) {
     dayPhase = 'break';
     bellState.next = nowS() + 90;
     sendMates('yard');
-    send({ type: 'say', ids: ['t_break'] });
+    send({ type: 'say', ids: ['t_break'], male: wasMale });
     bubble(wasPe ? '⚽ Əla idman etdin! Tənəffüs!' : '🧃 Tənəffüs! Dincəl, oyna.');
   }
   updateClock();
@@ -2891,6 +3174,8 @@ window.game = {
     goToRoom,
     houseAction,
     useLocker,
+    pointing: () => !!(homeRoom && homeRoom.pointUntil && nowS() < homeRoom.pointUntil),
+    teacher: () => homeRoom && { x: homeRoom.teacher.position.x, z: homeRoom.teacher.position.z, r: homeRoom.teacher.rotation.y },
     lockers: () => school.floors[0].lockers.map((l) => ({ x: l.userData.locker.x, z: l.userData.locker.z, open: l.userData.locker.open })),
     home: () => ({ lying: !!lying, sleeping, sitting: !!sitting, phase: dayPhase, idx: dayIdx, weekday: day.weekday, room: currentRoom && currentRoom.def.id, path: path.length }),
     finishDay: () => {

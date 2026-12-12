@@ -5,6 +5,7 @@ library;
 import '../data/phrases.dart';
 import 'arena_content.dart';
 import 'answer_voice.dart';
+import 'male_lesson_ids.dart';
 import 'class_phrases.dart';
 
 // ---------- Rəqəmlər ----------
@@ -490,7 +491,19 @@ const peDone = Phrase('pe_done', 'Əla! İdmançı kimisən!');
 const drawPrompt = Phrase('draw_prompt', 'Gəl, şəkil çəkək!');
 
 /// Bütün məktəb ifadələri (səs faylları yaratmaq üçün).
-List<Phrase> schoolPhrases() => [
+List<Phrase> schoolPhrases() {
+  final base = _basePhrases();
+  final byId = {for (final p in base) p.id: p};
+  return [
+    ...base,
+    // Kişi müəllimin dərs sualları kişi səsi ilə
+    for (final id in maleLessonIds)
+      if (byId[id] != null)
+        Phrase('${id}_m', byId[id]!.text, slow: byId[id]!.slow, voice: 'male'),
+  ];
+}
+
+List<Phrase> _basePhrases() => [
   ...arenaPhrases(),
   ...classPhrases(),
   ...answerPhrases(),

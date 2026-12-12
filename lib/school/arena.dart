@@ -119,7 +119,7 @@ class _ArenaGameState extends State<ArenaGame>
     with SingleTickerProviderStateMixin {
   late final AnimationController _shot = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 900),
+    duration: const Duration(milliseconds: 1100),
   );
   int _round = 0;
   int _score = 0;
@@ -193,10 +193,18 @@ class _ArenaGameState extends State<ArenaGame>
     }
     if (!mounted) return;
     setState(() => _mode = _Mode.ready);
-    unawaited(Speech.instance.play(widget.theme.success));
+    // Əvvəlcə top qapıya girir, sonra "Qol!", sonra tərif: səslər bir-birini kəsmir
+    await Speech.instance.stop();
     await _animate(true);
     if (!mounted) return;
-    await praiseAndCelebrate(context);
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    await Speech.instance.playAll([widget.theme.success]);
+    if (!mounted) return;
+    final i = Random().nextInt(praises.length);
+    await Future.wait([
+      Speech.instance.playAll([Phrases.praise(i)]),
+      celebrate(context, text: praises[i]),
+    ]);
     if (!mounted) return;
     _round++;
     if (_round >= widget.rounds) {
@@ -581,8 +589,12 @@ class _Scene extends StatelessWidget {
               final t = Curves.easeOut.transform(anim.value);
               // Uçuş: soldan sağa qövs; səhv olanda yarı yolda geri qayıdır
               final progress = hit ? t : (t < 0.6 ? t : 0.6 - (t - 0.6));
-              final x = 0.12 + progress * 0.7;
-              final y = 0.75 - sin(progress * pi) * 0.45;
+              // Hədəfin (qapı, səbət) mərkəzi: top düz ora düşür
+              final fs = size * 1.3;
+              final gx = (w - w * 0.04 - fs * 0.55) / w;
+              final gy = (h * 0.3 + fs * 0.62) / h;
+              final x = 0.12 + progress * (gx - 0.12);
+              final y = 0.75 + progress * (gy - 0.75) - sin(progress * pi) * 0.35;
               return Stack(
                 children: [
                   Positioned(

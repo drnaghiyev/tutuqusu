@@ -398,23 +398,6 @@ export function buildSchool(floorDefs, schoolName, courtDefs = []) {
   // Pilləkən zalının yan divarları (çöl görünməsin)
   for (const sx of [-1, 1]) box(0.3, L.wallH, L.stair + 1, sx * (L.halfW + 0.15), L.wallH / 2, back + (L.stair + 1) / 2, innerMat, { wall: true });
 
-  // ---------- Dəhliz bəzəkləri: şkaflar, bitkilər ----------
-  for (let k = 0; k < perSide; k++) {
-    for (const s of [-1, 1]) {
-      const z = L.front - 1 - L.roomW / 2 - k * L.roomW;
-      const zz = z + L.roomW / 2 - 1.0;
-      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.22, 0.5, 12), mat('#8D6E63'));
-      pot.position.set(s * (L.halfW - 0.45), 0.25, zz);
-      pot.castShadow = true;
-      group.add(pot);
-      const plant = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45, 1), mat('#66BB6A', { flatShading: true }));
-      plant.position.set(s * (L.halfW - 0.45), 0.85, zz);
-      plant.castShadow = true;
-      group.add(plant);
-      colliders.push({ minX: s * (L.halfW - 0.45) - 0.35, maxX: s * (L.halfW - 0.45) + 0.35, minZ: zz - 0.35, maxZ: zz + 0.35 });
-    }
-  }
-
   // ---------- Tavan, lampalar, dam ----------
   const ceilTex = T.ceilingTexture();
   const lampMat = new THREE.MeshBasicMaterial({ color: '#FFFBEA' });

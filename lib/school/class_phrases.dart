@@ -9,6 +9,7 @@ Phrase tHello(bool m) =>
     _t('t_hello', 'Salam, uşaqlar! Yerinizə oturun, dərsə başlayaq.', m);
 Phrase tWho(bool m) => _t('t_who', 'Kim cavab verər?', m);
 Phrase tYou(bool m) => _t('t_you', 'İndi sən cavab ver!', m);
+Phrase tSeat(bool m) => _t('t_seat', 'Yaxşı, indi yerinə keç.', m);
 Phrase tGood(bool m) => _t('t_good', 'Afərin, düzdür!', m);
 Phrase tTry(bool m) => _t('t_try', 'Bir də fikirləş.', m);
 Phrase tEnd(bool m) => _t('t_end', 'Dərs bitdi. Hamınız sağ olun!', m);
@@ -82,6 +83,7 @@ List<Phrase> classPhrases() => [
     tChecked(m),
     tStand(m),
     tBoard(m),
+    tSeat(m),
     for (final n in mateNames.keys) tCall(n, m),
     for (final n in mateNames.keys) tBoardCall(n, m),
   ],
@@ -89,6 +91,9 @@ List<Phrase> classPhrases() => [
   tBreak,
   tLunch,
   tDayEnd,
+  // Kişi müəllim dərsdən sonra da kişi səsi ilə danışır
+  for (final p in [tBreak, tLunch, tDayEnd])
+    Phrase('${p.id}_m', p.text, voice: 'male'),
   tEat,
   hHome,
   hNight,

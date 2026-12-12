@@ -85,5 +85,10 @@ List<Phrase> mateSays(String text, bool boy) {
     final count = t.length ~/ unit.length;
     if (count > 1 && count <= 20) return [_num(count, boy)];
   }
-  return const [];
+  // Səs faylı yoxdursa, planşetin öz səsi ilə deyilir
+  final sp = _spoken(t);
+  if (sp.isEmpty) return const [];
+  return [
+    Phrase('ka_tts_${_hash(t)}', sp, voice: boy ? 'boy' : 'kid'),
+  ];
 }

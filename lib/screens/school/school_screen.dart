@@ -131,10 +131,11 @@ class _SchoolScreenState extends State<SchoolScreen> {
   Future<void> _ask(Map<String, dynamic> m) async {
     final ids = (m['ids'] as List?) ?? const [];
     final targets = [for (final t in (m['targets'] as List? ?? const [])) '$t'];
+    final male = m['male'] == true;
     await Speech.instance.enqueue([
       for (final id in ids)
-        if (_phraseById[id] != null) _phraseById[id]!,
-      tYou(m['male'] == true),
+        if (_ph(id, male) != null) _ph(id, male)!,
+      tYou(male),
     ], force: true);
     if (!mounted) return;
     if (!await SpeechCheck.instance.init()) {
@@ -161,6 +162,10 @@ class _SchoolScreenState extends State<SchoolScreen> {
   DateTime get _today => DateTime.now().add(Duration(days: _dayOffset));
 
   static final _phraseById = {for (final p in schoolPhrases()) p.id: p};
+
+  /// Kişi müəllim danışanda ifadənin kişi səsli forması (varsa).
+  static Phrase? _ph(Object? id, bool male) =>
+      (male ? _phraseById['${id}_m'] : null) ?? _phraseById['$id'];
 
   Future<void> _onMessage(Map<String, dynamic> m) async {
     switch (m['type']) {
@@ -189,9 +194,10 @@ class _SchoolScreenState extends State<SchoolScreen> {
         Speech.instance.enqueue([Phrases.praise(0)]);
       case 'say':
         final ids = (m['ids'] as List?) ?? const [];
+        final male = m['male'] == true;
         await Speech.instance.enqueue([
           for (final id in ids)
-            if (_phraseById[id] != null) _phraseById[id]!,
+            if (_ph(id, male) != null) _ph(id, male)!,
         ]);
         if (m['sid'] != null) await _bridge.call('sayDone', [m['sid']]);
       case 'mateAnswer':
