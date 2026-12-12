@@ -47,6 +47,11 @@
   #actThrow { display: none; }
   @keyframes pulse { 50% { transform: scale(1.08); } }
   body.inroom #acts { bottom: 190px; }
+  #night { position: fixed; inset: 0; background: radial-gradient(circle at 50% 40%, #283593, #0B0F2E 70%); opacity: 0; pointer-events: none;
+    transition: opacity 1.2s; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    color: #FFF; font: 800 30px system-ui, sans-serif; text-shadow: 0 2px 8px #000; }
+  #night.on { opacity: 1; }
+  #night .moon { font-size: 96px; }
   #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .35s; z-index: 4; }
   .mapHead { grid-column: 1 / -1; margin: 10px 4px 0; font-size: 20px; font-weight: 800; color: #455A64; }
   .lesson.locked { opacity: .55; }
@@ -110,6 +115,7 @@
 <button id="bellBtn" aria-label="Zəng">🔔</button>
 <button id="bellGo">🏫 Sinfə get</button>
 <div id="fade"></div>
+<div id="night"><div class="moon">🌙</div><div>Zzz… Şirin yuxular</div></div>
 <div id="map"><div id="mapBox"><h2>🗺️ Hara gedək?</h2><div id="mapList"></div><button id="mapClose">Bağla</button></div></div>
 <script>/*BUNDLE*/</script>
 </body>

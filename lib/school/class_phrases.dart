@@ -24,6 +24,13 @@ const tLunch = Phrase(
 );
 const tDayEnd = Phrase('t_dayend', 'Dərslər bitdi. Evə gedə bilərsən!');
 const tEat = Phrase('t_eat', 'Nuş olsun!');
+// Evdə: ana səsi
+const hHome = Phrase('h_home', 'Evə xoş gəldin! Əllərini yu, yemək hazırdır.');
+const hNight = Phrase('h_night', 'Gecən xeyrə qalsın. Şirin yuxular!');
+const hMorning = Phrase(
+  'h_morning',
+  'Sabahın xeyir! Dur, səhər yeməyini ye, məktəbə gedirik.',
+);
 // Şagirdlər: oğlan (boy) və qız (girl) səsi
 Phrase kidMe(bool boy) => Phrase(
   boy ? 'kidb_me' : 'kid_me',
@@ -47,6 +54,9 @@ List<Phrase> classPhrases() => [
   tLunch,
   tDayEnd,
   tEat,
+  hHome,
+  hNight,
+  hMorning,
   kidMe(false),
   kidMe(true),
 ];

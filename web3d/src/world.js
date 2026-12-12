@@ -535,9 +535,15 @@ export function buildSchool(floorDefs, schoolName, courtDefs = []) {
     box(0.06, 0.08, 60 - L.front, s * 50, 0.75, (60 + L.front) / 2, fenceMat, { collide: false });
     box(0.3, 1.8, 0.3, s * 2.2, 0.9, 60, mat('#8D6E63'), { collide: false });
   }
-  colliders.push({ minX: -90, maxX: 90, minZ: 59.6, maxZ: 80 });
-  colliders.push({ minX: -90, maxX: -49.6, minZ: L.front, maxZ: 80 });
-  colliders.push({ minX: 49.6, maxX: 90, minZ: L.front, maxZ: 80 });
+  // Hasarın darvazası açıqdır: küçəyə və evə çıxmaq olur
+  colliders.push({ minX: -90, maxX: -2.0, minZ: 59.6, maxZ: 60.4 });
+  colliders.push({ minX: 2.0, maxX: 90, minZ: 59.6, maxZ: 60.4 });
+  colliders.push({ minX: -90, maxX: -49.6, minZ: L.front, maxZ: 60.4 });
+  colliders.push({ minX: 49.6, maxX: 90, minZ: L.front, maxZ: 60.4 });
+  // Küçənin sərhədləri
+  colliders.push({ minX: -90, maxX: -30, minZ: 60.4, maxZ: 200 });
+  colliders.push({ minX: 30, maxX: 90, minZ: 60.4, maxZ: 200 });
+  colliders.push({ minX: -90, maxX: 90, minZ: 88, maxZ: 200 });
   colliders.push({ minX: -90, maxX: -outerX, minZ: -200, maxZ: L.front });
   colliders.push({ minX: outerX, maxX: 90, minZ: -200, maxZ: L.front });
 
@@ -595,9 +601,10 @@ export function buildSchool(floorDefs, schoolName, courtDefs = []) {
   }
   // Oturmaq üçün yerlər (skamyalar)
   const seats = [[-4.2, 16], [4.2, 16]].map(([x, z]) => new THREE.Vector3(x, 0.5, z));
+  const house = addHome({ group, box, plane, colliders, seats });
   const pickables = group.children.filter((o) => o.userData.pick);
   const merged = mergeStatic(group, walls, interactive);
-  return { group, colliders, walls: merged, floors, rooms: allRooms, courts, parrot, flag, npcs, interactive, back, outerX, FH, stairZ: back + L.stair, pickables, goals, hoops, seats };
+  return { group, colliders, walls: merged, floors, rooms: allRooms, courts, parrot, flag, npcs, interactive, back, outerX, FH, stairZ: back + L.stair, pickables, goals, hoops, seats, house };
 }
 
 const POSTERS = {
@@ -881,4 +888,249 @@ function addCourts(defs, { group, box, colliders, goals, hoops }) {
     });
   }
   return out;
+}
+
+/** Üçbucaqlı dam üçlüyü (fronton). */
+function gable(w, h, m) {
+  const sh = new THREE.Shape();
+  sh.moveTo(-w / 2, 0);
+  sh.lineTo(w / 2, 0);
+  sh.lineTo(0, h);
+  sh.lineTo(-w / 2, 0);
+  return new THREE.Mesh(new THREE.ShapeGeometry(sh), m);
+}
+
+/** İki maili lövhədən dam; tir x boyu. */
+function roofOn(group, cx, cz, w, d, y, m, wallM) {
+  const a = 0.42;
+  const half = d / 2 + 0.4;
+  const len = half / Math.cos(a);
+  const rise = half * Math.tan(a);
+  for (const s of [-1, 1]) {
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(w + 0.8, 0.16, len), m);
+    slab.rotation.x = s * a;
+    slab.position.set(cx, y + rise / 2 + 0.08, cz + s * (half / 2));
+    slab.castShadow = true;
+    group.add(slab);
+  }
+  for (const s of [-1, 1]) {
+    const g = gable(d, rise, wallM);
+    g.material.side = THREE.DoubleSide;
+    g.rotation.y = Math.PI / 2;
+    g.position.set(cx + s * (w / 2), y, cz);
+    group.add(g);
+  }
+}
+
+/**
+ * Məktəbin yanında küçə və şagirdin evi: mətbəx, yataq otağı, dərs masası.
+ * Qonşu evlər bəzəkdir. Evin içi ayrıca "otaq" kimi qaytarılır.
+ */
+function addHome({ group, box, plane, colliders, seats }) {
+  // ---------- Küçə ----------
+  const asphalt = mat('#546E7A', { roughness: 1 });
+  plane(64, 5, 0, 64.6, asphalt, 0.015);
+  const walk = mat('#CFD8DC', { roughness: 1 });
+  plane(64, 1.4, 0, 61.3, walk, 0.018);
+  plane(64, 1.4, 0, 67.9, walk, 0.018);
+  const white = new THREE.MeshBasicMaterial({ color: '#FFFFFF' });
+  for (let x = -30; x <= 30; x += 4) if (Math.abs(x) > 3) plane(2, 0.14, x, 64.6, white, 0.02);
+  // Piyada keçidi (zebra): məktəbdən evə təhlükəsiz keçid
+  for (let k = -2; k <= 2; k++) plane(0.5, 4.2, k * 0.9, 64.6, white, 0.021);
+  const pathMat = new THREE.MeshStandardMaterial({ map: T.pathTexture(), roughness: 0.95 });
+  plane(2, 1.6, 0, 69.4, pathMat, 0.016);
+  // Yol işıqları
+  for (const x of [-12, 12]) {
+    box(0.12, 3.6, 0.12, x, 1.8, 62.3, mat('#455A64'));
+    box(0.5, 0.12, 0.3, x, 3.6, 62.5, mat('#FFF59D', { emissive: '#FFF59D', emissiveIntensity: 0.4 }), { collide: false });
+  }
+
+  // ---------- Qonşu evlər (bəzək) ----------
+  for (const [cx, wallC, roofC] of [[-17, '#FFE0B2', '#8D6E63'], [17, '#C5E1A5', '#BF360C']]) {
+    const wm = mat(wallC);
+    box(8, 3, 8, cx, 1.5, 76, wm, { wall: true });
+    roofOn(group, cx, 76, 8, 8, 3, mat(roofC, { flatShading: true }), wm);
+    box(1.1, 2, 0.08, cx, 1, 71.97, mat('#6D4C41'), { collide: false });
+    for (const dx of [-2.4, 2.4]) box(1.2, 1, 0.06, cx + dx, 1.7, 71.97, mat('#90CAF9', { roughness: 0.2 }), { collide: false, shadow: false });
+  }
+  for (const [x, z] of [[-9, 84], [9, 84], [-25, 70], [25, 70]]) {
+    group.add(tree(x, z, 1.1));
+    colliders.push({ minX: x - 0.3, maxX: x + 0.3, minZ: z - 0.3, maxZ: z + 0.3 });
+  }
+
+  // ---------- Bizim ev ----------
+  const X0 = -6, X1 = 6, Z0 = 70, Z1 = 82, H = 2.8;
+  const cx = 0, cz = (Z0 + Z1) / 2;
+  const outM = mat('#FFCC80');
+  const inM = mat('#FFF8E1');
+  const t = 0.2;
+  // Arxa və yan divarlar (içi açıq rəng, çölü isti rəng)
+  box(X1 - X0, H, t, cx, H / 2, Z1, outM, { wall: true });
+  for (const x of [X0, X1]) box(t, H, Z1 - Z0, x, H / 2, cz, outM, { wall: true });
+  // Ön divar: ortada qapı
+  const DW = 1;
+  const segW = (X1 - X0) / 2 - DW;
+  for (const s of [-1, 1]) box(segW, H, t, s * (DW + segW / 2), H / 2, Z0, outM, { wall: true });
+  box(DW * 2, H - 2.2, t, 0, 2.2 + (H - 2.2) / 2, Z0, outM, { collide: false, wall: true });
+  // İçəridən divarlara açıq kağız
+  box(X1 - X0 - 0.4, H - 0.02, 0.02, cx, H / 2, Z1 - 0.11, inM, { collide: false, shadow: false });
+  for (const s of [-1, 1]) box(0.02, H - 0.02, Z1 - Z0 - 0.4, s * (X1 - 0.11), H / 2, cz, inM, { collide: false, shadow: false });
+  // Pəncərələr (çöldən və içəridən)
+  const glass = mat('#B3E5FC', { roughness: 0.1, metalness: 0.2, emissive: '#B3E5FC', emissiveIntensity: 0.25 });
+  for (const x of [-3.5, 3.5]) for (const dz of [-0.12, 0.12]) box(1.6, 1.1, 0.04, x, 1.6, Z0 + dz, glass, { collide: false, shadow: false });
+  for (const z of [73, 79]) for (const s of [-1, 1]) for (const o of [0.12, -0.14]) box(0.04, 1.1, 1.6, s * (X1 + o), 1.6, z, glass, { collide: false, shadow: false });
+  // Qapı (açıq) və pilləkən
+  const door = box(0.08, 2.15, 1.0, -0.95, 1.08, Z0 - 0.5, mat('#8D6E63'), { collide: false });
+  door.rotation.y = 0.2;
+  box(2.4, 0.12, 0.9, 0, 0.06, Z0 - 0.55, mat('#BCAAA4'), { collide: false });
+  // Döşəmə və tavan
+  plane(X1 - X0 - 0.2, Z1 - Z0 - 0.2, cx, cz, mat('#D7A86E', { roughness: 0.8 }), 0.03);
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(X1 - X0, Z1 - Z0), mat('#FFFDF5'));
+  ceil.rotation.x = Math.PI / 2;
+  ceil.position.set(cx, H - 0.01, cz);
+  group.add(ceil);
+  roofOn(group, cx, cz, X1 - X0, Z1 - Z0, H, mat('#C0504D', { flatShading: true }), outM);
+  const tag = sprite('🏠 Evim', { w: 520, h: 150, bg: '#FFFFFF', fg: '#6D4C41', font: 80 }, 2.4);
+  tag.position.set(0, H + 0.5, Z0 - 0.4);
+  group.add(tag);
+  // Tavan lampası
+  const lampM = mat('#FFF9C4', { emissive: '#FFF59D', emissiveIntensity: 0.9 });
+  for (const z of [73.5, 79]) {
+    const l = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 10), lampM);
+    l.scale.y = 0.5;
+    l.position.set(0, H - 0.08, z);
+    group.add(l);
+  }
+  // Xalçalar
+  plane(3.4, 2.6, -3.4, 79.6, mat('#7986CB', { roughness: 1 }), 0.04);
+  plane(2.4, 3, 3.3, 80.4, mat('#F48FB1', { roughness: 1 }), 0.04);
+
+  const wood = mat('#A1887F');
+  const dark = mat('#6D4C41');
+  const white2 = mat('#FAFAFA');
+  // --- Mətbəx (sol ön) ---
+  box(0.75, 0.9, 3.6, -5.45, 0.45, 72.6, white2);
+  box(0.8, 0.05, 3.7, -5.45, 0.92, 72.6, mat('#90A4AE'), { collide: false });
+  box(0.5, 0.02, 0.5, -5.45, 0.95, 71.6, mat('#212121'), { collide: false, shadow: false });
+  box(0.8, 1.9, 0.8, -5.4, 0.95, 75.3, mat('#ECEFF1', { metalness: 0.2, roughness: 0.4 }));
+  box(0.03, 0.6, 0.05, -4.98, 1.2, 75.0, mat('#90A4AE'), { collide: false, shadow: false });
+  // Masa və stullar
+  box(1.5, 0.06, 1.0, -2.8, 0.76, 73.5, wood);
+  for (const dx of [-0.65, 0.65]) for (const dz of [-0.42, 0.42]) box(0.07, 0.74, 0.07, -2.8 + dx, 0.37, 73.5 + dz, dark, { collide: false });
+  colliders.push({ minX: -3.55, maxX: -2.05, minZ: 73.0, maxZ: 74.0 });
+  const kitchenSeats = [];
+  for (const s of [-1, 1]) {
+    const z = 73.5 + s * 0.85;
+    box(0.5, 0.06, 0.5, -2.8, 0.46, z, mat('#FF8A65'), { collide: false });
+    box(0.5, 0.55, 0.06, -2.8, 0.75, z + s * 0.25, mat('#FF8A65'), { collide: false });
+    const seat = new THREE.Vector3(-2.8, 0.48, z);
+    seats.push(seat);
+    kitchenSeats.push(seat);
+  }
+  // Boşqab, çaydan
+  for (const dz of [-0.28, 0.28]) {
+    const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.13, 0.03, 18), white2);
+    pl.position.set(-2.8, 0.8, 73.5 + dz);
+    group.add(pl);
+  }
+  const pot = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 10), mat('#E53935'));
+  pot.scale.set(1, 0.85, 1);
+  pot.position.set(-2.35, 0.9, 73.5);
+  group.add(pot);
+  const pick = (mesh, name, r) => {
+    mesh.castShadow = true;
+    mesh.userData.pick = { name, r };
+    group.add(mesh);
+    return mesh;
+  };
+  const cup = pick(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.11, 12), mat('#FFFFFF')), 'Çay fincanı', 0.06);
+  cup.position.set(-3.2, 0.85, 73.4);
+  const apple = pick(new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 10), mat('#E53935')), 'Alma', 0.08);
+  apple.position.set(-2.55, 0.87, 73.75);
+
+  // --- Qonaq otağı (sol arxa): divan, televizor ---
+  box(2.4, 0.45, 0.9, -3.4, 0.25, 81.2, mat('#5C6BC0'));
+  box(2.4, 0.6, 0.22, -3.4, 0.7, 81.6, mat('#3F51B5'), { collide: false });
+  for (const s of [-1, 1]) box(0.22, 0.6, 0.9, -3.4 + s * 1.2, 0.4, 81.2, mat('#3F51B5'), { collide: false });
+  const sofaSeats = [-3.9, -2.9].map((x) => new THREE.Vector3(x, 0.5, 81.05));
+  seats.push(...sofaSeats);
+  box(1.6, 0.5, 0.45, -3.4, 0.25, 77.6, dark);
+  box(1.4, 0.8, 0.06, -3.4, 0.95, 77.6, mat('#263238'), { collide: false });
+  box(1.28, 0.68, 0.02, -3.4, 0.95, 77.64, mat('#4FC3F7', { emissive: '#29B6F6', emissiveIntensity: 0.6 }), { collide: false, shadow: false });
+  const bear = pick(new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), mat('#A1887F')), 'Ayıcıq', 0.14);
+  bear.position.set(-2.2, 0.62, 81.1);
+
+  // --- Yataq otağı (sağ arxa) ---
+  const bx = 3.8, bz = 80.5;
+  box(1.5, 0.35, 2.5, bx, 0.25, bz, wood);
+  box(1.4, 0.18, 2.4, bx, 0.5, bz, white2, { collide: false });
+  box(1.5, 0.9, 0.1, bx, 0.55, bz + 1.27, dark, { collide: false });
+  const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.14, 0.42), white2);
+  pillow.position.set(bx, 0.66, bz + 0.9);
+  group.add(pillow);
+  // Yorğan: yatanda üstünə çəkilir
+  const blanketM = mat('#4DB6AC');
+  const blanketFold = box(1.44, 0.08, 0.7, bx, 0.62, bz - 0.8, blanketM, { collide: false });
+  blanketFold.userData.keep = true;
+  const blanket = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.6, 1.6), blanketM);
+  blanket.position.set(bx, 0.86, bz - 0.4);
+  blanket.userData.keep = true;
+  blanket.visible = false;
+  group.add(blanket);
+  // Tumbočka, gecə lampası, şkaf
+  box(0.5, 0.55, 0.5, 5.3, 0.28, 81.4, wood);
+  const nl = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.25, 12), mat('#FFE082', { emissive: '#FFD54F', emissiveIntensity: 0.6 }));
+  nl.position.set(5.3, 0.75, 81.4);
+  group.add(nl);
+  box(0.6, 2.1, 1.6, 5.55, 1.05, 77.6, mat('#BCAAA4'));
+
+  // --- Dərs künc (sağ ön): masa, stul, kitab ---
+  box(0.8, 0.06, 1.4, 5.35, 0.76, 73.2, wood);
+  for (const dz of [-0.62, 0.62]) box(0.7, 0.74, 0.06, 5.35, 0.37, 73.2 + dz, dark, { collide: false });
+  colliders.push({ minX: 4.95, maxX: 5.8, minZ: 72.5, maxZ: 73.9 });
+  box(0.5, 0.06, 0.5, 4.45, 0.46, 73.2, mat('#4DB6AC'), { collide: false });
+  box(0.06, 0.55, 0.5, 4.2, 0.75, 73.2, mat('#4DB6AC'), { collide: false });
+  const deskSeat = new THREE.Vector3(4.45, 0.48, 73.2);
+  seats.push(deskSeat);
+  const dl = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.2, 12), mat('#FFEB3B', { emissive: '#FFEB3B', emissiveIntensity: 0.5 }));
+  dl.position.set(5.55, 1.15, 72.7);
+  group.add(dl);
+  box(0.03, 0.36, 0.03, 5.55, 0.96, 72.7, mat('#455A64'), { collide: false, shadow: false });
+  const book = pick(new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.05, 0.34), mat('#1E88E5')), 'Kitab', 0.05);
+  book.position.set(5.2, 0.82, 73.4);
+  const bag = pick(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.45, 0.2), mat('#FF7043')), 'Məktəb çantası', 0.2);
+  bag.position.set(4.6, 0.23, 71.0);
+
+  return {
+    kind: 'house',
+    floor: 0,
+    def: {
+      id: '_ev',
+      title: 'Evim',
+      emoji: '🏠',
+      color: '#8D6E63',
+      lessons: [
+        { emoji: '🍽️', title: 'Yemək ye', act: 'soup' },
+        { emoji: '🍵', title: 'Çay iç', act: 'tea' },
+        { emoji: '📒', title: 'Dərslərimi et', act: 'desk' },
+        { emoji: '🛏️', title: 'Yat', act: 'bed' },
+        { emoji: '🍎', title: 'Meyvə ye', act: 'apple' },
+        { emoji: '🛋️', title: 'Divanda dincəl', act: 'sofa' },
+      ],
+    },
+    bounds: { minX: X0 + 0.1, maxX: X1 - 0.1, minZ: Z0 + 0.1, maxZ: Z1 - 0.1 },
+    H,
+    door: new THREE.Vector3(0, 0, Z0 - 1.2),
+    center: new THREE.Vector3(0, 0, 73),
+    light: new THREE.Vector3(0, H - 0.4, 76),
+    spots: {
+      kitchen: new THREE.Vector3(-2.8, 0, 71.9),
+      desk: new THREE.Vector3(3.8, 0, 72.4),
+      sofa: new THREE.Vector3(-3.4, 0, 80.1),
+      bed: new THREE.Vector3(2.55, 0, 80.2),
+    },
+    kitchenSeats,
+    deskSeat,
+    bed: { x: bx, z: bz, blanket, fold: blanketFold },
+  };
 }

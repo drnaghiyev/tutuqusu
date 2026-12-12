@@ -71,7 +71,7 @@ class _SchoolScreenState extends State<SchoolScreen> {
       'quality': AppSettings.instance.graphics,
       'rooms': [for (final s in subjects) s.toRoom(_p.grade)],
       'floors': _floorsJson(),
-      'day': schoolDay(_p.grade),
+      'day': schoolDay(_p.grade, now: _today),
       'courts': [for (final c in courts) c.toRoom(_p.grade)],
       'unlockAll': AppSettings.instance.unlockFloors,
       'music': AppSettings.instance.music,
@@ -117,7 +117,7 @@ class _SchoolScreenState extends State<SchoolScreen> {
 
   /// Ev tapşırığı: günün fənlərindən 10 sual.
   Widget _homework() {
-    final gens = homeworkGens(_p.grade);
+    final gens = homeworkGens(_p.grade, now: _today);
     return QuizScreen(
       title: '📒 Ev tapşırığı',
       gameId: 'ev_tapsirigi',
@@ -154,6 +154,10 @@ class _SchoolScreenState extends State<SchoolScreen> {
       },
     ]);
   }
+
+  // Evdə yatanda oyunda yeni gün başlayır
+  int _dayOffset = 0;
+  DateTime get _today => DateTime.now().add(Duration(days: _dayOffset));
 
   static final _phraseById = {for (final p in schoolPhrases()) p.id: p};
 
@@ -198,6 +202,12 @@ class _SchoolScreenState extends State<SchoolScreen> {
         await _push(_homework());
       case 'eat':
         Speech.instance.play(tEat);
+      case 'home':
+        Speech.instance.play(hHome);
+      case 'sleep':
+        Speech.instance.play(hNight);
+        _dayOffset++;
+        await _bridge.call('setDay', [schoolDay(_p.grade, now: _today)]);
       case 'npc':
         final boy = m['boy'] == true;
         if (m['correct'] == true) {

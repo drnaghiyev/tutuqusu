@@ -81,6 +81,7 @@ function watchFps(dt) {
 }
 let scene = new THREE.Scene();
 let sun = null;
+let hemi = null;
 
 function resize() {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -98,7 +99,8 @@ function baseScene(bg, outdoor) {
   } else {
     s.background = new THREE.Color(bg);
   }
-  s.add(new THREE.HemisphereLight('#FFFFFF', '#8D7B68', 1.25));
+  hemi = new THREE.HemisphereLight('#FFFFFF', '#8D7B68', 1.25);
+  s.add(hemi);
   sun = new THREE.DirectionalLight('#FFF4E0', 2.2);
   sun.position.set(8, 16, 10);
   sun.castShadow = !low;
@@ -133,6 +135,12 @@ let camWalls = [];
 let fading = false;
 let running = false;
 let sitting = null; // oturulan yer
+let lying = null; // yataqda uzanıb
+let sleeping = false;
+let stuckT = 0;
+let arrive = null; // avtomatik gediş bitəndə ediləcək iş
+let homeGreeted = false;
+let nextDay = null;
 let held = null; // əldəki əşya
 const flying = new Set(); // atılmış toplar
 const RADIUS = 0.32;
@@ -225,6 +233,10 @@ function enterSchool(data) {
   $('acts').style.display = 'flex';
   running = false;
   sitting = null;
+  lying = null;
+  sleeping = false;
+  arrive = null;
+  homeGreeted = false;
   held = null;
   flying.clear();
   actState = '';
@@ -299,7 +311,7 @@ const L_STAIR_X = 0.9;
 // Sol yarı yuxarı qalxır, sağ yarı (2-ci mərtəbədən) aşağı düşür.
 let stairBlock = 0;
 function stairStep(dt) {
-  if (fading || !school) return;
+  if (fading || !school || lying) return;
   const p = avatar.position;
   const base = curFloor * school.FH;
   const z0 = school.stairZ - 0.59;
@@ -346,6 +358,7 @@ function roomAt(x, z) {
     if (x > b.minX + 0.2 && x < b.maxX - 0.2 && z > b.minZ && z < b.maxZ) return r;
   }
   if (z < school.stairZ - 0.3 && Math.abs(x) < LAYOUT.halfW && z > school.back) return school.floors[curFloor].stairs;
+  if (curFloor === 0 && inHouse(x, z)) return school.house;
   if (curFloor === 0 && z > LAYOUT.front) {
     for (const r of school.courts) {
       const b = r.bounds;
@@ -354,12 +367,19 @@ function roomAt(x, z) {
   }
   return null;
 }
-const findTarget = (id) => school.rooms.find((x) => x.def.id === id) || school.courts.find((x) => x.def.id === id);
+const findTarget = (id) => (id === '_ev' ? school.house : school.rooms.find((x) => x.def.id === id) || school.courts.find((x) => x.def.id === id));
+function inHouse(x, z) {
+  const h = school && school.house;
+  if (!h) return false;
+  const b = h.bounds;
+  return x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ;
+}
 
 // ---------- Kamera ----------
 function placeCamera(dt, snap = false) {
   const p = avatar.position;
-  const inside = p.z < LAYOUT.front;
+  const home = curFloor === 0 && inHouse(p.x, p.z);
+  const inside = p.z < LAYOUT.front || home;
   // Bina içində kamera bir az yaxın və yuxarıdan
   // İçəridə tavan var: kamera alçaq və yaxın olur
   const baseDist = inside ? Math.min(cam.wantDist, 5) : cam.wantDist;
@@ -380,7 +400,12 @@ function placeCamera(dt, snap = false) {
   const want = camTarget.clone().addScaledVector(dir, cam.dist);
   // Kamera tavandan yuxarı çıxmasın (bina sərhədində də)
   const onStair = p.z < school.stairZ && Math.abs(p.x) < LAYOUT.halfW && Math.abs(p.y - fy) > 0.08;
-  if (lesson && homeRoom) {
+  if (lying) {
+    // Yataqda: yandan və yuxarıdan baxış
+    const b = school.house.bed;
+    want.set(b.x - 2.3, 2.3, b.z - 2.2);
+    camTarget.set(b.x, 0.7, b.z);
+  } else if (lesson && homeRoom) {
     // Dərs vaxtı: sinfin arxasından bütün sinfə və lövhəyə baxış
     want.set(homeRoom.side * (LAYOUT.halfW + 0.45), fy + 2.8, homeRoom.zc);
     camTarget.set(homeRoom.board.position.x, fy + 1.3, homeRoom.zc);
@@ -389,6 +414,12 @@ function placeCamera(dt, snap = false) {
     const up = p.y > fy;
     want.set(up ? 1.7 : -1.4, up ? Math.min(p.y + 2.0, fy + LAYOUT.wallH + school.FH - 0.4) : fy + 2.7, Math.min(p.z + 2.6, school.stairZ - 0.2));
     camTarget.set(p.x, p.y + 0.9, p.z);
+  } else if (home) {
+    // Evin içi: kamera tavandan və divarlardan çıxmasın
+    const b = school.house.bounds;
+    want.y = Math.min(want.y, school.house.H - 0.3);
+    want.x = Math.max(b.minX + 0.25, Math.min(b.maxX - 0.25, want.x));
+    want.z = Math.max(b.minZ + 0.25, Math.min(b.maxZ - 0.25, want.z));
   } else if (inside || want.z < LAYOUT.front + 0.3) want.y = Math.min(want.y, fy + LAYOUT.wallH - 0.25);
   if (snap) camera.position.copy(want);
   else camera.position.lerp(want, Math.min(1, dt * 12));
@@ -401,7 +432,7 @@ function placeCamera(dt, snap = false) {
     const r = roomAt(p.x, p.z);
     if (r && r.light) roomLight.position.copy(r.light);
     else roomLight.position.set(0, fy + LAYOUT.wallH - 0.4, Math.min(p.z, LAYOUT.front - 1));
-    roomLight.intensity = inside ? 9 : 0;
+    roomLight.intensity = inside ? (home ? 7 : 9) : 0;
   }
 }
 
@@ -434,8 +465,15 @@ function moveVector() {
 }
 
 function updateSchool(dt, t) {
-  const mv = moveVector();
+  const mv = sleeping ? { x: 0, z: 0, mag: 0 } : moveVector();
+  if (mv.mag > 0 && lying) getUp();
   if (mv.mag > 0 && sitting) standUp();
+  if (arrive && joyActive) arrive = null;
+  if (arrive && !path.length) {
+    const f = arrive;
+    arrive = null;
+    f();
+  }
   if (mv.mag > 0) {
     const step = SPEED * (running ? 1.8 : 1) * mv.mag * dt;
     const p = avatar.position;
@@ -450,7 +488,18 @@ function updateSchool(dt, t) {
       p.z = nz;
       moved = true;
     }
-    if (!moved && path.length) path.shift();
+    if (moved) stuckT = 0;
+    else if (path.length) {
+      // Kimsə yolu kəsib: yan addım at, çox ilişsə növbəti nöqtəyə keç
+      stuckT += dt;
+      const sx = p.x - mv.z * step;
+      const sz = p.z + mv.x * step;
+      if (!blocked(sx, sz) && !bumps(p.x, p.z, sx, sz)) p.set(sx, p.y, sz);
+      if (stuckT > 1.2) {
+        path.shift();
+        stuckT = 0;
+      }
+    }
     const target = Math.atan2(mv.x, mv.z);
     let d = target - avatar.rotation.y;
     d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -464,7 +513,8 @@ function updateSchool(dt, t) {
   }
   if (t < waveUntil && !held) waveAvatar(avatar, t);
   else if (!held) resetWave(avatar);
-  if (sitting) sitPose(avatar);
+  if (lying) liePose(avatar);
+  else if (sitting) sitPose(avatar);
   else animateAvatar(avatar, dt, mv.mag * (running ? 1.7 : 1), t);
   if (held) holdPose(avatar);
   eatPose(t);
@@ -481,6 +531,8 @@ function updateSchool(dt, t) {
     if (room && room.kind === 'stairs') {
       path = [];
       bubble('🪜 Hansı mərtəbəyə qalxaq?');
+    } else if (room && room.kind === 'house') {
+      enterHome();
     } else if (room) {
       send({ type: 'enterRoom', room: room.def.id });
       bubble(room.kind === 'court' ? `${room.def.emoji} ${room.def.title}: oynayaq!` : `${room.def.emoji} ${room.def.title} otağına xoş gəldin!`);
@@ -755,7 +807,7 @@ function updateNpcs(dt, t) {
     return;
   }
   // Zəng vurulanda və dərs vaxtı uşaqlar sual vermir
-  if (!npcQs.length || t < talkCooldown || fading || sitting || bellState.active || lesson) return;
+  if (!npcQs.length || t < talkCooldown || fading || sitting || lying || path.length || bellState.active || lesson) return;
   let best = null;
   let bd = 2.3;
   for (const n of allNpcs) {
@@ -1024,7 +1076,7 @@ function ringBell() {
   if (!homeRoom || bellState.active || lesson) return;
   const l = curLesson();
   if (!l) {
-    bubble('🏠 Bu gün dərslər bitib. Ev tapşırığını unutma!');
+    bubble('🏠 Bu gün dərslər bitib. Evə get, dincəl, sonra yat: sabah yeni gün!');
     return;
   }
   bellState.active = true;
@@ -1041,6 +1093,7 @@ function ringBell() {
     $('bellGo').textContent = '🏫 Sinfə get';
     sendMates('class');
   }
+  $('bellGo').dataset.to = '';
   $('bellGo').style.display = 'block';
   updateClock();
 }
@@ -1346,8 +1399,12 @@ function endLesson(aborted) {
     dayPhase = 'done';
     sendMates('yard');
     send({ type: 'say', ids: ['t_dayend'] });
-    bubble('🏠 Dərslər bitdi! 📒 Ev tapşırığını et.');
+    bubble('🏠 Dərslər bitdi! Evə gedək: yemək ye, ev tapşırığını et, sonra yat.');
     $('hwBtn').style.display = 'block';
+    $('bellGo').textContent = '🏠 Evə get';
+    $('bellGo').dataset.to = '_ev';
+    $('bellGo').style.display = 'block';
+    setSky('evening');
   } else if (dayIdx === (day.lunchAfter ?? 1) + 1) {
     dayPhase = 'lunch';
     bellState.next = nowS() + 150;
@@ -1425,6 +1482,152 @@ $('clock').addEventListener('click', (e) => {
   showSchedule();
 });
 
+// ================= Ev: yemək, çay, dərs, yatmaq =================
+function walkThen(pt, fn) {
+  path = [pt.clone()];
+  arrive = fn;
+}
+function enterHome() {
+  if (dayPhase === 'done' && !homeGreeted) {
+    homeGreeted = true;
+    send({ type: 'home' });
+    bubble('🏠 Evə xoş gəldin! Əllərini yu, yemək hazırdır.');
+    if ($('bellGo').dataset.to === '_ev') $('bellGo').style.display = 'none';
+  } else bubble('🏠 Evim: yemək ye, çay iç, dərslərini et, yat.');
+}
+function houseAction(i) {
+  const h = school.house;
+  if (!h || sleeping) return;
+  if (lying) getUp();
+  if (sitting) standUp();
+  const act = typeof i === 'string' ? i : (h.def.lessons[i] || {}).act;
+  if (['soup', 'tea', 'apple'].includes(act)) {
+    walkThen(h.spots.kitchen, () => eatAction(act));
+  } else if (act === 'desk') {
+    walkThen(h.spots.desk, () => {
+      if (!sitting) sitDown();
+      avatar.rotation.y = Math.PI / 2;
+      bubble('📒 Ev tapşırığı vaxtı!');
+      send({ type: 'homework' });
+    });
+  } else if (act === 'sofa') {
+    walkThen(h.spots.sofa, () => {
+      if (!sitting) sitDown();
+      avatar.rotation.y = Math.PI;
+      bubble('🛋️ Divanda dincəlirsən. 📺 Cizgi filmi gedir!');
+    });
+  } else if (act === 'bed') {
+    walkThen(h.spots.bed, goSleep);
+  }
+}
+function lieDown() {
+  const b = school.house.bed;
+  if (held) drop(false);
+  if (sitting) standUp();
+  path = [];
+  lying = { back: avatar.position.clone(), ry: avatar.rotation.y };
+  avatar.position.set(b.x, 0.88, b.z - 0.7);
+  avatar.rotation.set(Math.PI / 2, Math.PI, 0);
+  b.blanket.visible = true;
+  b.fold.visible = false;
+  send({ type: 'action', action: 'lie' });
+}
+function getUp() {
+  if (!lying) return;
+  const b = school.house.bed;
+  avatar.position.copy(lying.back);
+  avatar.rotation.set(0, lying.ry, 0);
+  lying = null;
+  b.blanket.visible = false;
+  b.fold.visible = true;
+  const u = avatar.userData;
+  u.legs.forEach((l) => (l.rotation.x = 0));
+  u.arms.forEach((a) => (a.rotation.x = 0));
+}
+function liePose(a) {
+  const u = a.userData;
+  u.legs.forEach((l) => (l.rotation.x = 0));
+  u.arms.forEach((ar) => (ar.rotation.x = 0.15));
+}
+async function goSleep() {
+  if (sleeping || lesson) return;
+  lieDown();
+  if (dayPhase !== 'done') {
+    bubble('😴 Bir az uzandın. Dərslər bitəndən sonra yatsan, yeni gün başlayar.');
+    return;
+  }
+  sleeping = true;
+  closeTalk();
+  nextDay = null;
+  bubble('😴 Şirin yuxular!');
+  send({ type: 'sleep' });
+  await wait(1600);
+  $('night').classList.add('on');
+  await wait(3200);
+  applyDay(nextDay || day);
+  setSky('day');
+  $('night').classList.remove('on');
+  await wait(700);
+  sleeping = false;
+  send({ type: 'say', ids: ['h_morning'] });
+  bubble(`☀️ Sabahın xeyir! Bu gün ${day.weekday || 'yeni gün'}. Səhər yeməyini ye, məktəbə get!`);
+  await wait(1400);
+  getUp();
+}
+function applyDay(d) {
+  day = d || { lessons: [] };
+  dayIdx = 0;
+  dayPhase = 'morning';
+  homeGreeted = false;
+  bellState.active = false;
+  bellState.next = nowS() + 90;
+  $('hwBtn').style.display = 'none';
+  $('bellGo').textContent = '🏫 Məktəbə get';
+  $('bellGo').dataset.to = 'sinif';
+  $('bellGo').style.display = homeRoom ? 'block' : 'none';
+  for (const a of mates) {
+    const u = a.userData;
+    mateStand(a);
+    a.position.set(-9 + Math.random() * 18, 0, 11 + Math.random() * 12);
+    u.state = 'yard';
+    u.where = 'yard';
+    u.path = [];
+    u.area = [-11, 11, 11, 24];
+    u.target.copy(a.position);
+  }
+  updateClock();
+}
+function setSky(kind) {
+  if (!scene || !sun) return;
+  if (kind === 'evening') {
+    scene.background = new THREE.Color('#F3A86B');
+    if (scene.fog) scene.fog.color.set('#F6C08F');
+    sun.color.set('#FFB074');
+    sun.intensity = 1.4;
+    if (hemi) hemi.intensity = 0.9;
+  } else {
+    scene.background = skyTexture();
+    if (scene.fog) scene.fog.color.set('#CFE9FA');
+    sun.color.set('#FFF4E0');
+    sun.intensity = 2.2;
+    if (hemi) hemi.intensity = 1.25;
+  }
+}
+function routeHome() {
+  const h = school.house;
+  const p = avatar.position;
+  if (inHouse(p.x, p.z)) {
+    path = [h.center.clone()];
+    return;
+  }
+  if (p.z > 60.3) {
+    path = [V(0, 68.6), h.center.clone()];
+    return;
+  }
+  routeTo(V(0, 58.5), null);
+  path.push(V(0, 61.5), V(0, 68.6), h.center.clone());
+}
+
 // ---------- Hərəkətlər: qaç, otur, götür, at ----------
 const _v = new THREE.Vector3();
 function worldPos(o) {
@@ -1462,6 +1665,10 @@ function nearbySeat() {
   return best;
 }
 function sitDown() {
+  if (lying) {
+    if (!sleeping) getUp();
+    return;
+  }
   if (sitting) return standUp();
   path = [];
   const seat = nearbySeat();
@@ -1637,10 +1844,14 @@ function cullFar() {
 function routeTo(target, targetRoom) {
   const pts = [];
   const p = avatar.position;
-  const here = roomAt(p.x, p.z);
+  const here0 = roomAt(p.x, p.z);
+  const here = here0 && here0.kind !== 'house' ? here0 : null;
   const outside = p.z > LAYOUT.front - 0.2;
+  // Evdən və ya küçədən: qapıdan çıx, zebradan keç, darvazadan gir
+  if (curFloor === 0 && inHouse(p.x, p.z)) pts.push(V(0, 72), V(0, 68.6));
+  if (curFloor === 0 && (p.z > 60.3 || pts.length)) pts.push(V(0, 61.5), V(0, 58.5));
   if (here && here !== targetRoom) pts.push(here.door.clone().setX(here.door.x * 0.6), here.corridor.clone());
-  if (outside && targetRoom) pts.push(new THREE.Vector3(0, 0, Math.max(p.z, LAYOUT.front + 2)), new THREE.Vector3(0, 0, LAYOUT.front - 1.2));
+  if (outside && targetRoom) pts.push(new THREE.Vector3(0, 0, Math.min(58, Math.max(p.z, LAYOUT.front + 2))), new THREE.Vector3(0, 0, LAYOUT.front - 1.2));
   if (!outside && !targetRoom && !here) pts.push(new THREE.Vector3(0, 0, p.z));
   if (targetRoom && here !== targetRoom) pts.push(targetRoom.corridor.clone(), targetRoom.door.clone().setX(targetRoom.door.x * 1.25));
   if (!targetRoom && !outside) pts.push(new THREE.Vector3(0, 0, LAYOUT.front - 1), new THREE.Vector3(0, 0, LAYOUT.front + 3));
@@ -1653,6 +1864,10 @@ function goToRoom(id) {
   if (!r) return;
   hideMap();
   const go = () => {
+    if (r.kind === 'house') {
+      routeHome();
+      return;
+    }
     if (r.kind === 'court') {
       routeTo(r.center.clone(), null);
       return;
@@ -1723,6 +1938,10 @@ function showPanel(room) {
         eatAction(['soup', 'tea', 'apple'][i] || 'soup');
         return;
       }
+      if (room.kind === 'house') {
+        houseAction(i);
+        return;
+      }
       send({ type: 'lesson', room: room.def.id, index: i, position: savePos() });
     });
     row.appendChild(b);
@@ -1744,6 +1963,14 @@ function buildMap() {
     hideMap();
   };
   list.appendChild(yard);
+  if (school.house) {
+    const home = document.createElement('button');
+    home.className = 'mapItem';
+    home.textContent = '🏠 Evim';
+    home.style.background = '#8D6E63';
+    home.onclick = () => goToRoom('_ev');
+    list.appendChild(home);
+  }
   const headEl = (text) => {
     const h = document.createElement('div');
     h.className = 'mapHead';
@@ -1951,6 +2178,9 @@ window.game = {
   enterSchool,
   setStars,
   setMusic: (v) => music.setEnabled(v),
+  setDay: (d) => {
+    nextDay = d;
+  },
   pause: (p) => {
     paused = !!p;
     syncMusic();
@@ -1982,6 +2212,15 @@ window.game = {
  lesson: () => lesson && { i: lesson.i, waiting: !!lesson.waiting },
     mates: () => mates.map((m) => ({ s: m.userData.state, x: m.position.x, z: m.position.z })),
     ringBell,
+    endLesson,
+    goToRoom,
+    houseAction,
+    home: () => ({ lying: !!lying, sleeping, sitting: !!sitting, phase: dayPhase, idx: dayIdx, weekday: day.weekday, room: currentRoom && currentRoom.def.id, path: path.length }),
+    finishDay: () => {
+      dayIdx = day.lessons.length - 1;
+      lesson = { pe: true };
+      endLesson(false);
+    },
     talk: () => talk && { q: talk.q.q, npc: allNpcs.indexOf(talk.npc) },
     npcs: () => allNpcs.map((n) => ({ x: n.position.x, z: n.position.z, f: n.userData.floor, v: n.visible, chat: !!n.userData.chatting })),
   },
