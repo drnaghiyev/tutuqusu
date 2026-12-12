@@ -83,6 +83,7 @@ class _SchoolScreenState extends State<SchoolScreen> {
       'position': _p.position,
       'schoolName': 'Tutuquşu məktəbi',
       'quality': AppSettings.instance.graphics,
+      'soundOn': AppSettings.instance.soundOn,
       'rooms': [for (final s in subjects) s.toRoom(_p.grade)],
       'floors': _floorsJson(),
       'day': schoolDay(_p.grade, now: _today),
@@ -183,13 +184,14 @@ class _SchoolScreenState extends State<SchoolScreen> {
 
   Future<void> _ask(Map<String, dynamic> m) async {
     final request = ++_question;
+    _stopMic();
     final ids = (m['ids'] as List?) ?? const [];
     final targets = [for (final t in (m['targets'] as List? ?? const [])) '$t'];
     final male = m['male'] == true;
     await Speech.instance.enqueue([
       for (final id in ids)
         if (_ph(id, male) != null) _ph(id, male)!,
-      tYou(male),
+      if (m['listenOnly'] != true) tYou(male),
     ], force: true);
     while (mounted && request == _question) {
       await _resume?.future;
@@ -228,7 +230,7 @@ class _SchoolScreenState extends State<SchoolScreen> {
   int _dayOffset = 0;
   DateTime get _today => DateTime.now().add(Duration(days: _dayOffset));
 
-  static final _phraseById = {for (final p in schoolPhrases()) p.id: p};
+  static final _phraseById = {for (final p in Phrases.all()) p.id: p};
 
   /// Kişi müəllim danışanda ifadənin kişi səsli forması (varsa).
   static Phrase? _ph(Object? id, bool male) =>
@@ -477,6 +479,7 @@ class _SchoolScreenState extends State<SchoolScreen> {
           if (!mounted) return;
           await _bridge.call('setQuality', [AppSettings.instance.graphics]);
           await _bridge.call('setMusic', [AppSettings.instance.music]);
+          await _bridge.call('setVoice', [AppSettings.instance.soundOn]);
         }
     }
   });
